@@ -17,6 +17,7 @@ export interface MultiplayerPlayer {
 
 export interface MultiplayerRoom {
   id: string;
+  version: number; // increases with every change to the room
   pin: string;
   you: string; // the receiving player's id
   gameState: 'waiting' | 'playing' | 'finished';

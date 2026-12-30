@@ -16,7 +16,15 @@ import { REFILL_AMOUNT } from '@/utils/config';
 
 export default function MultiplayerGamePage() {
   const router = useRouter();
-  const { currentRoom, isConnected, notice, callPeel, dumpTile, leaveRoom } = useSocket();
+  const {
+    currentRoom,
+    status: connection,
+    notice,
+    callPeel,
+    dumpTile,
+    leaveRoom,
+  } = useSocket();
+  const isConnected = connection === 'connected';
   const { isLoaded, tiles, playerHand, drop, transpose } = useMultiplayerGameState();
   const [error, setError] = useState<string | null>(null);
 
@@ -37,16 +45,15 @@ export default function MultiplayerGamePage() {
   });
 
   useEffect(() => {
-    if (!isConnected) return;
-    if (!currentRoom) router.replace('/');
-    else if (currentRoom.gameState === 'waiting') {
+    if (connection === 'idle') router.replace('/');
+    else if (currentRoom?.gameState === 'waiting') {
       router.replace(`/multiplayer/lobby?pin=${currentRoom.pin}`);
     }
-  }, [isConnected, currentRoom, router]);
+  }, [connection, currentRoom, router]);
 
   // Peel as soon as the last tile lands on a valid board. This runs once per
-  // finished board, after useMultiplayerGameState has sent that board, so the
-  // server always judges the layout on screen.
+  // finished board, and sends that board along so the server always judges the
+  // layout on screen.
   const isRoundComplete =
     isConnected &&
     isLoaded &&
@@ -55,7 +62,7 @@ export default function MultiplayerGamePage() {
     validation.isValid;
   useEffect(() => {
     if (!isRoundComplete) return;
-    callPeel().then((reply) => {
+    callPeel(tiles).then((reply) => {
       if (reply.error) setError(reply.error);
     });
   }, [isRoundComplete, tiles, callPeel]);

@@ -6,7 +6,7 @@ import { useSocket } from '@/contexts/SocketContext';
 
 export default function MultiplayerLobby() {
   const router = useRouter();
-  const { currentRoom, isConnected, toggleReady, startGame, kickPlayer, leaveRoom } = useSocket();
+  const { currentRoom, status, toggleReady, startGame, kickPlayer, leaveRoom } = useSocket();
 
   const [error, setError] = useState<string>('');
   const [isStarting, setIsStarting] = useState(false);
@@ -15,12 +15,11 @@ export default function MultiplayerLobby() {
   // Follow the room itself, so this also covers refreshing, being kicked, and
   // opening the link without ever having joined.
   useEffect(() => {
-    if (!isConnected) return;
-    if (!currentRoom) router.replace('/');
-    else if (currentRoom.gameState !== 'waiting') {
+    if (status === 'idle') router.replace('/');
+    else if (currentRoom && currentRoom.gameState !== 'waiting') {
       router.replace(`/multiplayer/game?pin=${currentRoom.pin}`);
     }
-  }, [isConnected, currentRoom, router]);
+  }, [status, currentRoom, router]);
 
   const handleStartGame = async () => {
     setIsStarting(true);
@@ -55,7 +54,7 @@ export default function MultiplayerLobby() {
     }
   };
 
-  if (!isConnected) {
+  if (status !== 'connected') {
     return (
       <main className="min-h-screen bg-gradient-to-br from-amber-50 to-yellow-100 p-4 flex items-center justify-center">
         <div className="text-center">

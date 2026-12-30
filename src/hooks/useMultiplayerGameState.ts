@@ -10,7 +10,8 @@ const EMPTY: Placement = { tiles: [], playerHand: [] };
 // Every room update is reconciled into the local placement, and every local
 // change to the board is sent back.
 export function useMultiplayerGameState() {
-  const { currentRoom, isConnected, updateBoard } = useSocket();
+  const { currentRoom, status, updateBoard } = useSocket();
+  const isConnected = status === 'connected';
   const [local, setLocal] = useState<{ roomId: string | null; placement: Placement }>({
     roomId: null,
     placement: EMPTY,
