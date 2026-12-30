@@ -3,26 +3,26 @@
 import React from 'react';
 import { useDroppable } from '@dnd-kit/core';
 
-function TrashArea() {
-  const { isOver, setNodeRef } = useDroppable({ id: 'trash' });
+function TrashArea({ canDump }: { canDump: boolean }) {
+  const { isOver, setNodeRef } = useDroppable({ id: 'trash', disabled: !canDump });
 
   return (
     <div
       ref={setNodeRef}
-      className="mt-2 rounded-lg transition-all duration-150"
+      className="w-24 sm:w-36 shrink-0 flex items-center justify-center rounded-lg text-center transition-colors duration-150"
       style={{
         border: `1.5px dashed ${isOver ? 'var(--red)' : 'var(--border2)'}`,
-        background: isOver ? 'var(--red-bg)' : 'transparent',
-        padding: '0.6rem 1rem',
+        background: isOver ? '#3a1618' : 'var(--surface)',
+        padding: '0.5rem',
       }}
     >
-      <div className="flex items-center justify-center gap-2">
+      <div className="flex flex-col items-center gap-1">
         <svg
           xmlns="http://www.w3.org/2000/svg"
           className="h-4 w-4 shrink-0"
           fill="none"
           viewBox="0 0 24 24"
-          stroke={isOver ? 'var(--red)' : 'var(--text3)'}
+          stroke={isOver ? 'var(--red)' : 'var(--text2)'}
           strokeWidth={2}
           style={{ transition: 'stroke 0.15s' }}
         >
@@ -31,12 +31,16 @@ function TrashArea() {
         <span
           className="text-xs font-medium"
           style={{
-            color: isOver ? 'var(--red)' : 'var(--text3)',
+            color: isOver ? 'var(--red)' : 'var(--text2)',
             fontFamily: 'var(--font-outfit)',
             transition: 'color 0.15s',
           }}
         >
-          {isOver ? 'Drop to dump · get 3 back' : 'Dump tile · get 3 back'}
+          {!canDump
+            ? 'Bag too low to dump'
+            : isOver
+              ? 'Release for 3 tiles'
+              : 'Dump 1, draw 3'}
         </span>
       </div>
     </div>
