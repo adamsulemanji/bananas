@@ -51,65 +51,30 @@ export const getAdjacentCells = (cellId: string): string[] => {
   return adjacent;
 };
 
+// Swap rows and columns within the selection. Pivots on the top-left corner so
+// that transposing twice restores the original layout, and shifts the result
+// back inside the grid if it would hang over the edge.
 export function transposeTiles(
   selectedTiles: { id: string; position: string }[]
 ): Map<string, string> | null {
   if (selectedTiles.length === 0) return null;
 
-  // Get the positions as row/col coordinates
-  const positions = selectedTiles.map((tile) => {
-    const index = parseInt(tile.position.replace('cell-', ''), 10);
-    const row = Math.floor(index / GRID_SIZE);
-    const col = index % GRID_SIZE;
+  const cells = selectedTiles.map((tile) => {
+    const [row, col] = getCellCoordinates(tile.position);
     return { id: tile.id, row, col };
   });
+  const minRow = Math.min(...cells.map((cell) => cell.row));
+  const minCol = Math.min(...cells.map((cell) => cell.col));
+  const height = Math.max(...cells.map((cell) => cell.row)) - minRow;
+  const width = Math.max(...cells.map((cell) => cell.col)) - minCol;
 
-  // Find the bounding box
-  let minRow = Infinity,
-    maxRow = -Infinity;
-  let minCol = Infinity,
-    maxCol = -Infinity;
+  const originRow = Math.min(minRow, GRID_SIZE - 1 - width);
+  const originCol = Math.min(minCol, GRID_SIZE - 1 - height);
 
-  positions.forEach(({ row, col }) => {
-    minRow = Math.min(minRow, row);
-    maxRow = Math.max(maxRow, row);
-    minCol = Math.min(minCol, col);
-    maxCol = Math.max(maxCol, col);
-  });
-
-  // Calculate center of the bounding box
-  const centerRow = (minRow + maxRow) / 2;
-  const centerCol = (minCol + maxCol) / 2;
-
-  // Transpose around the center
-  const newPositions = new Map<string, string>();
-
-  positions.forEach(({ id, row, col }) => {
-    // Calculate relative position from center
-    const relRow = row - centerRow;
-    const relCol = col - centerCol;
-
-    // Transpose: swap row and column offsets
-    const newRelRow = relCol;
-    const newRelCol = relRow;
-
-    // Calculate new absolute position
-    const newRow = Math.round(centerRow + newRelRow);
-    const newCol = Math.round(centerCol + newRelCol);
-
-    // Check if new position is within bounds
-    if (newRow < 0 || newCol < 0 || newRow >= GRID_SIZE || newCol >= GRID_SIZE) {
-      return null; // Can't transpose - would go out of bounds
-    }
-
-    const newCellId = `cell-${newRow * GRID_SIZE + newCol}`;
-    newPositions.set(id, newCellId);
-  });
-
-  // Return null if any position would be out of bounds
-  if (newPositions.size !== selectedTiles.length) {
-    return null;
-  }
-
-  return newPositions;
+  return new Map(
+    cells.map(({ id, row, col }) => [
+      id,
+      getCellIdFromCoordinates(originRow + (col - minCol), originCol + (row - minRow)),
+    ])
+  );
 }
