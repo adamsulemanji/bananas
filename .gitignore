@@ -41,3 +41,5 @@ yarn-error.log*
 next-env.d.ts
 
 infra/node_modules
+infra/cdk.out
+infra/cdk-outputs.json
