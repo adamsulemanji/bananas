@@ -1,69 +1,26 @@
 'use client';
 
-import React, { useEffect, useState, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useSocket } from '@/contexts/SocketContext';
 
-function MultiplayerLobbyContent() {
+export default function MultiplayerLobby() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const roomPin = searchParams.get('pin');
-
-  const {
-    currentRoom,
-    playerName,
-    isConnected,
-    toggleReady,
-    startGame,
-    kickPlayer,
-    onRoomUpdate,
-    onGameStart,
-    onPlayerLeft,
-    onPlayerKicked,
-    onKicked,
-  } = useSocket();
+  const { currentRoom, isConnected, toggleReady, startGame, kickPlayer, leaveRoom } = useSocket();
 
   const [error, setError] = useState<string>('');
   const [isStarting, setIsStarting] = useState(false);
   const [kickingPlayer, setKickingPlayer] = useState<string | null>(null);
 
+  // Follow the room itself, so this also covers refreshing, being kicked, and
+  // opening the link without ever having joined.
   useEffect(() => {
-    if (!roomPin) {
-      router.push('/');
-      return;
+    if (!isConnected) return;
+    if (!currentRoom) router.replace('/');
+    else if (currentRoom.gameState !== 'waiting') {
+      router.replace(`/multiplayer/game?pin=${currentRoom.pin}`);
     }
-
-    // Listen for room updates
-    const unsubscribeRoom = onRoomUpdate((room) => {});
-
-    // Listen for game start
-    const unsubscribeGameStart = onGameStart((data) => {
-      // Navigate to multiplayer game
-      router.push(`/multiplayer/game?pin=${roomPin}`);
-    });
-
-    // Listen for players leaving
-    const unsubscribePlayerLeft = onPlayerLeft((data) => {});
-
-    // Listen for being kicked
-    const unsubscribeKicked = onKicked((data) => {
-      alert(data.reason);
-      router.push('/');
-    });
-
-    // Listen for other players being kicked
-    const unsubscribePlayerKicked = onPlayerKicked((data) => {
-      // Optionally show a notification that a player was kicked
-    });
-
-    return () => {
-      unsubscribeRoom();
-      unsubscribeGameStart();
-      unsubscribePlayerLeft();
-      unsubscribeKicked();
-      unsubscribePlayerKicked();
-    };
-  }, [roomPin, router, onRoomUpdate, onGameStart, onPlayerLeft, onKicked, onPlayerKicked]);
+  }, [isConnected, currentRoom, router]);
 
   const handleStartGame = async () => {
     setIsStarting(true);
@@ -93,6 +50,7 @@ function MultiplayerLobbyContent() {
 
   const handleLeaveRoom = () => {
     if (window.confirm('Are you sure you want to leave the room?')) {
+      leaveRoom();
       router.push('/');
     }
   };
@@ -118,7 +76,7 @@ function MultiplayerLobbyContent() {
     );
   }
 
-  const currentPlayer = currentRoom.players.find((p) => p.name === playerName);
+  const currentPlayer = currentRoom.players.find((p) => p.id === currentRoom.you);
   const isHost = currentPlayer?.isHost || false;
   const allPlayersReady = currentRoom.players.every((p) => p.isReady || p.isHost);
   const canStart = isHost && allPlayersReady && currentRoom.players.length >= 2;
@@ -146,7 +104,7 @@ function MultiplayerLobbyContent() {
               <div
                 key={player.id}
                 className={`flex items-center justify-between p-4 rounded-lg border-2 ${
-                  player.name === playerName
+                  player.id === currentRoom.you
                     ? 'border-amber-400 bg-amber-50'
                     : 'border-gray-200 bg-gray-50'
                 }`}
@@ -156,9 +114,9 @@ function MultiplayerLobbyContent() {
                   <div>
                     <p className="font-semibold text-gray-800">
                       {player.name}
-                      {player.name === playerName && ' (You)'}
+                      {player.id === currentRoom.you && ' (You)'}
                     </p>
-                    <p className="text-sm text-gray-600">{player.isHost ? 'Host' : 'Player'}</p>
+                    <p className="text-sm text-gray-600">{!player.isConnected ? 'Reconnecting…' : player.isHost ? 'Host' : 'Player'}</p>
                   </div>
                 </div>
 
@@ -174,7 +132,7 @@ function MultiplayerLobbyContent() {
                       </span>
                       
                       {/* Kick button - only visible to host */}
-                      {isHost && player.name !== playerName && (
+                      {isHost && player.id !== currentRoom.you && (
                         <button
                           onClick={() => handleKickPlayer(player.id, player.name)}
                           disabled={kickingPlayer === player.id}
@@ -270,22 +228,5 @@ function MultiplayerLobbyContent() {
         )}
       </div>
     </main>
-  );
-}
-
-export default function MultiplayerLobby() {
-  return (
-    <Suspense
-      fallback={
-        <main className="min-h-screen bg-gradient-to-br from-amber-50 to-yellow-100 p-4 flex items-center justify-center">
-          <div className="text-center">
-            <div className="animate-spin text-4xl mb-4">⏳</div>
-            <p className="text-gray-600">Loading...</p>
-          </div>
-        </main>
-      }
-    >
-      <MultiplayerLobbyContent />
-    </Suspense>
   );
 }
