@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bananagrams
 
-## Getting Started
+The word tile game, solo or with 2–8 friends. Live at https://bananas.adamsulemanji.com.
 
-First, run the development server:
+## Run it locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev     # pages and multiplayer server on http://localhost:3000
+npm test
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## How it fits together
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `src/utils/placement.ts`, `src/utils/soloGame.ts`: tile movement and the solo bag, as pure functions
+- `server/room.js`, `server/rules.js`: the multiplayer game. The server owns the bag and checks every peel
+- `server/gameService.js`: connects rooms to players. Runs on `localServer.js` + `memoryStore.js`
+  locally, and on `lambda.js` + `dynamoStore.js` in AWS
+- `public/words.txt`: the dictionary, one word per line. Must stay sorted
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deploy
 
-## Learn More
+```bash
+(cd infra && npm install)   # first time only
+npm run deploy
+```
 
-To learn more about Next.js, take a look at the following resources:
+This builds the site and deploys `BananasStack` with your AWS credentials (us-east-1). Pushing to
+GitHub does not deploy.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Nothing runs while nobody is playing. Lambda, DynamoDB and CloudFront fit in AWS's always-free
+allowances. The metered parts are WebSocket messages ($1 per million) and a few MB of S3. The table
+uses 10 read/write units of the 25 that are free per region, across all tables in the account.
