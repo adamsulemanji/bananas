@@ -9,9 +9,14 @@ export function generateGameId(): string {
   });
 }
 
-// Generate a 4-digit PIN
+// Generate a 4-digit PIN that no other saved game is using
 export function generatePin(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  const taken = new Set(Object.values(getStoredSessions()).map((session) => session.pin));
+  let pin: string;
+  do {
+    pin = Math.floor(1000 + Math.random() * 9000).toString();
+  } while (taken.has(pin) && taken.size < 9000);
+  return pin;
 }
 
 // Game session interface
@@ -24,6 +29,7 @@ export interface GameSession {
   isCompleted?: boolean;
   finalScore?: number;
   completionTime?: number; // Time in seconds
+  elapsedSeconds?: number; // Play time so far, across visits
 }
 
 // Mock storage for game sessions (will be replaced with server API)

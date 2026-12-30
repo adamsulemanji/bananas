@@ -1,239 +1,140 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  INITIAL_LETTER_DISTRIBUTION,
-  LetterDistributionItem,
-  PlayerTile,
-  BoardTile,
-} from '../utils/gameUtils';
-import { deserializeGameState, serializeGameState } from '@/utils/gameSession';
+  deserializeGameState,
+  getGameSession,
+  saveGameSession,
+  serializeGameState,
+} from '@/utils/gameSession';
+import { applyDrop, applyTranspose } from '@/utils/placement';
+import { createSoloGame, drawTiles, dumpTile, SoloGame } from '@/utils/soloGame';
+import { REFILL_AMOUNT } from '@/utils/config';
 
-export function useGameState() {
-  // Initial state: empty board
-  const [tiles, setTiles] = useState<BoardTile[]>([]);
+export interface SoloResult {
+  score: number;
+  seconds: number;
+}
 
-  // Letter bag state
-  const [letterBag, setLetterBag] = useState<LetterDistributionItem[]>([
-    ...INITIAL_LETTER_DISTRIBUTION,
-  ]);
-  const [playerHand, setPlayerHand] = useState<PlayerTile[]>([]);
+interface LoadedGame {
+  pin: string;
+  game: SoloGame;
+  result: SoloResult | null;
+}
 
-  // Use a ref to ensure unique IDs across all tiles
-  const tileCounterRef = useRef(1);
+const EMPTY_GAME: SoloGame = { tiles: [], playerHand: [], letterBag: [], tileCounter: 1 };
 
-  // Track if game has been initialized to prevent double initialization in StrictMode
-  const isInitializedRef = useRef(false);
-
-  // Function to get next unique tile ID
-  const getNextTileId = () => {
-    const id = `hand-${tileCounterRef.current}`;
-    tileCounterRef.current += 1;
-    return id;
-  };
-
-  // Initialize the game with 21 tiles in player's hand
-  useEffect(() => {
-    // Prevent double initialization in React StrictMode
-    if (!isInitializedRef.current && playerHand.length === 0 && tiles.length === 0) {
-      isInitializedRef.current = true;
-      drawTiles(21);
+function restoreGame(saved: unknown): SoloGame {
+  if (typeof saved === 'string' && saved.length > 0) {
+    try {
+      const game: SoloGame = deserializeGameState(saved);
+      if (game.tiles.length + game.playerHand.length > 0) return game;
+    } catch (error) {
+      console.error('Saved game is unreadable, starting over:', error);
     }
+  }
+  return createSoloGame();
+}
+
+// Loads, plays and saves one solo game. `status` is 'missing' when there is no
+// saved session with this id.
+export function useGameState(gameId: string) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>('loading');
+  const [loaded, setLoaded] = useState<LoadedGame | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  // Play time carries over between visits rather than restarting on each load.
+  const clock = useRef({ base: 0, since: 0 });
+  const elapsedSeconds = () =>
+    clock.current.base + Math.floor((Date.now() - clock.current.since) / 1000);
+
+  useEffect(() => {
+    const session = getGameSession(gameId);
+    if (!session) {
+      setStatus('missing');
+      return;
+    }
+    clock.current = { base: session.elapsedSeconds ?? 0, since: Date.now() };
+    setLoaded({
+      pin: session.pin,
+      game: restoreGame(session.gameState),
+      result: session.isCompleted
+        ? { score: session.finalScore ?? 0, seconds: session.completionTime ?? 0 }
+        : null,
+    });
+    setStatus('ready');
+  }, [gameId]);
+
+  // Save on every change, so leaving right after a move can't lose it.
+  const save = useCallback(() => {
+    const session = loaded && getGameSession(gameId);
+    if (!session) return;
+    try {
+      saveGameSession({
+        ...session,
+        gameState: serializeGameState(loaded.game),
+        lastSaved: new Date(),
+        elapsedSeconds: elapsedSeconds(),
+        isCompleted: loaded.result !== null,
+        finalScore: loaded.result?.score,
+        completionTime: loaded.result?.seconds,
+      });
+      setSaveFailed(false);
+    } catch {
+      setSaveFailed(true);
+    }
+  }, [gameId, loaded]);
+
+  // Also save on the way out, to record time spent thinking since the last move.
+  useEffect(() => {
+    save();
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, [save]);
+
+  const update = useCallback((change: (game: SoloGame) => SoloGame) => {
+    setLoaded((prev) => {
+      if (!prev) return prev;
+      const game = change(prev.game);
+      return game === prev.game ? prev : { ...prev, game };
+    });
   }, []);
 
-  // Draw random tiles from the bag
-  const drawTiles = (count: number) => {
-    const updatedBag = [...letterBag];
-    const newTiles: PlayerTile[] = [];
+  const drop = useCallback(
+    (activeId: string, overId: string, selectedIds: string[]) =>
+      update((game) => applyDrop(game, activeId, overId, selectedIds)),
+    [update]
+  );
+  const transpose = useCallback(
+    (selectedIds: string[]) => update((game) => applyTranspose(game, selectedIds)),
+    [update]
+  );
+  const dump = useCallback((id: string) => update((game) => dumpTile(game, id)), [update]);
+  const refill = useCallback(() => update((game) => drawTiles(game, REFILL_AMOUNT)), [update]);
 
-    for (let i = 0; i < count; i++) {
-      const totalRemaining = updatedBag.reduce((sum, item) => sum + item.count, 0);
-      if (totalRemaining === 0) {
-        break;
-      }
+  const finish = useCallback(() => {
+    const seconds = elapsedSeconds();
+    const score = 10000 + Math.max(0, 3600 - seconds) * 10; // bonus for beating an hour
+    setLoaded((prev) => prev && { ...prev, result: { score, seconds } });
+  }, []);
 
-      const randomIndex = Math.floor(Math.random() * totalRemaining);
-      let runningCount = 0;
-      let selectedLetter = '';
-
-      for (let j = 0; j < updatedBag.length; j++) {
-        runningCount += updatedBag[j].count;
-        if (randomIndex < runningCount && updatedBag[j].count > 0) {
-          selectedLetter = updatedBag[j].letter;
-          updatedBag[j].count--;
-          break;
-        }
-      }
-
-      if (selectedLetter) {
-        const tileId = getNextTileId();
-        newTiles.push({ id: tileId, letter: selectedLetter });
-      }
-    }
-
-    setLetterBag(updatedBag);
-    setPlayerHand((prevHand) => [...prevHand, ...newTiles]);
-  };
-
-  // Add a tile from the board back to the player's hand
-  const addTileToHand = (letter: string) => {
-    const tileId = getNextTileId();
-    setPlayerHand((prevHand) => [...prevHand, { id: tileId, letter }]);
-  };
-
-  // Handle trading 1 tile for 3 new ones
-  const handleTradeInTile = (tileId: string) => {
-    const tileToTrade = playerHand.find((tile) => tile.id === tileId);
-    if (!tileToTrade) return;
-
-    setPlayerHand(playerHand.filter((tile) => tile.id !== tileId));
-
-    const updatedBag = [...letterBag];
-    const letterIndex = updatedBag.findIndex((item) => item.letter === tileToTrade.letter);
-    if (letterIndex >= 0) {
-      updatedBag[letterIndex].count++;
-    }
-    setLetterBag(updatedBag);
-
-    drawTiles(3);
-  };
-
-  // Return a tile to the bag
-  const returnTileToBag = (letter: string) => {
-    setLetterBag((prevBag) => {
-      const updatedBag = [...prevBag];
-      const letterIndex = updatedBag.findIndex((item) => item.letter === letter);
-      if (letterIndex >= 0) {
-        updatedBag[letterIndex] = {
-          ...updatedBag[letterIndex],
-          count: updatedBag[letterIndex].count + 1,
-        };
-      }
-      return updatedBag;
-    });
-  };
-
-  // Get the total number of remaining tiles in the bag
-  const getRemainingTileCount = () => {
-    return letterBag.reduce((sum, item) => sum + item.count, 0);
-  };
-
-  // Functions related to the board
-  const getHandTile = (id: string) => playerHand.find((tile) => tile.id === id);
-  const getBoardTile = (id: string) => tiles.find((tile) => tile.id === id);
-  const getTileAtPosition = (cellId: string) => tiles.find((tile) => tile.position === cellId);
-
-  // Remove a tile from hand
-  const removeTileFromHand = (id: string) => {
-    setPlayerHand((prevHand) => prevHand.filter((tile) => tile.id !== id));
-  };
-
-  // Remove a tile from the board
-  const removeTileFromBoard = (id: string) => {
-    setTiles((prevTiles) => prevTiles.filter((tile) => tile.id !== id));
-  };
-
-  // Add a tile to the board
-  const addTileToBoard = (newTile: BoardTile) => {
-    setTiles((prevTiles) => [...prevTiles, newTile]);
-  };
-
-  // Update tile positions on the board
-  const updateTilePositions = (updater: (prevTiles: BoardTile[]) => BoardTile[]) => {
-    setTiles(updater);
-  };
-
-  // Load game state from serialized data
-  const loadFromSerialized = (serializedData: string) => {
-    try {
-      const deserialized = deserializeGameState(serializedData);
-      setTiles(deserialized.tiles || []);
-      setPlayerHand(deserialized.playerHand || []);
-      setLetterBag(deserialized.letterBag || [...INITIAL_LETTER_DISTRIBUTION]);
-
-      // Restore tile counter to ensure unique IDs
-      if (deserialized.tileCounter) {
-        tileCounterRef.current = deserialized.tileCounter;
-      }
-
-      // Check if the loaded state is empty (0 tiles everywhere)
-      const totalTilesInBag = (deserialized.letterBag || []).reduce(
-        (sum: number, item: any) => sum + (item.count || 0),
-        0
-      );
-      const hasNoTiles =
-        (!deserialized.tiles || deserialized.tiles.length === 0) &&
-        (!deserialized.playerHand || deserialized.playerHand.length === 0) &&
-        totalTilesInBag === 0;
-
-      if (hasNoTiles) {
-        // Reset to initial state if loaded state is empty
-        setLetterBag([...INITIAL_LETTER_DISTRIBUTION]);
-        tileCounterRef.current = 1;
-        isInitializedRef.current = false;
-        // Trigger initial draw after state updates
-        setTimeout(() => {
-          isInitializedRef.current = true;
-          drawTiles(21);
-        }, 0);
-      } else {
-        // Mark as initialized to prevent auto-drawing tiles
-        isInitializedRef.current = true;
-      }
-    } catch (error) {
-      console.error('Error loading game state:', error);
-      // Reset to initial state on error
-      setTiles([]);
-      setPlayerHand([]);
-      setLetterBag([...INITIAL_LETTER_DISTRIBUTION]);
-      tileCounterRef.current = 1;
-      isInitializedRef.current = false;
-    }
-  };
-
-  // Serialize current game state
-  const getSerializedState = () => {
-    return serializeGameState({
-      tiles,
-      playerHand,
-      letterBag,
-      tileCounter: tileCounterRef.current,
-    });
-  };
-
-  // Reset the game to initial state
-  const resetGame = () => {
-    setTiles([]);
-    setPlayerHand([]);
-    setLetterBag([...INITIAL_LETTER_DISTRIBUTION]);
-    tileCounterRef.current = 1;
-    isInitializedRef.current = false;
-
-    // Trigger initial draw
-    setTimeout(() => {
-      isInitializedRef.current = true;
-      drawTiles(21);
-    }, 0);
-  };
+  const reset = useCallback(() => {
+    clock.current = { base: 0, since: Date.now() };
+    const game = createSoloGame();
+    setLoaded((prev) => prev && { ...prev, game, result: null });
+  }, []);
 
   return {
-    tiles,
-    playerHand,
-    letterBag,
-    drawTiles,
-    handleTradeInTile,
-    returnTileToBag,
-    getRemainingTileCount,
-    getHandTile,
-    getBoardTile,
-    getTileAtPosition,
-    removeTileFromHand,
-    removeTileFromBoard,
-    addTileToBoard,
-    updateTilePositions,
-    addTileToHand,
-    loadFromSerialized,
-    getSerializedState,
-    resetGame,
+    status,
+    saveFailed,
+    pin: loaded?.pin ?? null,
+    result: loaded?.result ?? null,
+    game: loaded?.game ?? EMPTY_GAME,
+    drop,
+    transpose,
+    dump,
+    refill,
+    finish,
+    reset,
   };
 }
