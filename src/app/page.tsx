@@ -31,7 +31,7 @@ export default function LandingPage() {
   const [multiplayerError, setMultiplayerError] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const { createRoom, joinRoom, leaveRoom, currentRoom, isConnected, notice } = useSocket();
+  const { createRoom, joinRoom, leaveRoom, currentRoom, notice } = useSocket();
 
   useEffect(() => {
     setRecentGames(getRecentSessions(3));
@@ -42,7 +42,7 @@ export default function LandingPage() {
     const gameId = generateGameId();
     const pin = generatePin();
     saveGameSession({ gameId, pin, createdAt: new Date(), lastSaved: new Date(), gameState: '' });
-    router.push(`/game/${gameId}`);
+    router.push(`/game?id=${gameId}`);
   };
 
   const handleRestoreGame = (e: React.FormEvent) => {
@@ -50,7 +50,7 @@ export default function LandingPage() {
     setRestoreError(null);
     if (restorePin.length !== 4) { setRestoreError('PIN must be 4 digits'); return; }
     const session = getGameSessionByPin(restorePin);
-    if (session) { router.push(`/game/${session.gameId}`); }
+    if (session) { router.push(`/game?id=${session.gameId}`); }
     else { setRestoreError('No game found with this PIN'); }
   };
 
@@ -225,17 +225,11 @@ export default function LandingPage() {
                 </h2>
                 <p className="text-sm mt-1" style={{ color: 'var(--text2)' }}>
                   Real-time. Create a room or join with a PIN.
-                  {!isConnected && (
-                    <span className="ml-2 text-xs" style={{ color: 'var(--text3)' }}>
-                      Connecting…
-                    </span>
-                  )}
                 </p>
               </div>
               <div className="flex gap-2 shrink-0">
                 <button
                   onClick={() => { setShowMultiplayerModal(true); setMultiplayerMode('create'); }}
-                  disabled={!isConnected}
                   className="btn-primary"
                   style={{ width: 'auto', padding: '0.65rem 1.25rem' }}
                 >
@@ -243,7 +237,6 @@ export default function LandingPage() {
                 </button>
                 <button
                   onClick={() => { setShowMultiplayerModal(true); setMultiplayerMode('join'); }}
-                  disabled={!isConnected}
                   className="btn-secondary"
                   style={{ width: 'auto', padding: '0.65rem 1.25rem' }}
                 >
@@ -261,7 +254,7 @@ export default function LandingPage() {
                 {recentGames.map((game) => (
                   <button
                     key={game.gameId}
-                    onClick={() => router.push(`/game/${game.gameId}`)}
+                    onClick={() => router.push(`/game?id=${game.gameId}`)}
                     className="card w-full px-5 py-4 flex items-center justify-between text-left"
                     style={{ cursor: 'pointer' }}
                   >

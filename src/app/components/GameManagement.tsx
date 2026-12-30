@@ -110,7 +110,7 @@ export default function GameManagement() {
                     </div>
                     <div className="flex gap-2">
                       <button
-                        onClick={() => (window.location.href = `/game/${session.gameId}`)}
+                        onClick={() => (window.location.href = `/game?id=${session.gameId}`)}
                         className="px-3 py-1 bg-blue-500 hover:bg-blue-600 text-white text-sm rounded"
                       >
                         Resume

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { Suspense, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { DndContext } from '@dnd-kit/core';
 import BoardValidation from '@/app/components/BoardValidation';
 import GameBoard from '@/app/components/GameBoard';
@@ -13,8 +13,8 @@ import { useGameState } from '@/hooks/useGameState';
 import { useTileTable } from '@/hooks/useTileTable';
 import { canDump, countBag } from '@/utils/soloGame';
 
-export default function GamePage() {
-  const { gameId } = useParams<{ gameId: string }>();
+function SoloGame() {
+  const gameId = useSearchParams().get('id') ?? '';
   const router = useRouter();
   const { status, saveFailed, pin, result, game, drop, transpose, dump, refill, finish, reset } =
     useGameState(gameId);
@@ -142,5 +142,13 @@ export default function GamePage() {
         </DndContext>
       </div>
     </main>
+  );
+}
+
+export default function GamePage() {
+  return (
+    <Suspense>
+      <SoloGame />
+    </Suspense>
   );
 }
