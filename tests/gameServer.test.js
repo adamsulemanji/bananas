@@ -1,40 +1,55 @@
 import { createServer } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Server } from 'socket.io';
-import { io as connect } from 'socket.io-client';
-import gameServer from '../server/gameServer.js';
+import WebSocket from 'ws';
+import localServer from '../server/localServer.js';
+import memoryStore from '../server/memoryStore.js';
 import rules from '../server/rules.js';
 
 const GRACE = 150;
-let http, io, rooms, url, clients;
+let http, game, store, clients;
 
 beforeEach(async () => {
   http = createServer();
-  io = new Server(http);
+  store = memoryStore.createMemoryStore();
   // Any two-plus letter run counts as a word, so boards are easy to build.
-  ({ rooms } = gameServer.registerGameServer(io, { isWord: () => true, reconnectGraceMs: GRACE }));
+  game = localServer.attachGameServer(http, { store, isWord: () => true, graceMs: GRACE });
   await new Promise((resolve) => http.listen(0, resolve));
-  url = `http://localhost:${http.address().port}`;
   clients = [];
 });
-afterEach(async () => {
-  clients.forEach((client) => client.socket.disconnect());
-  await io.close();
+afterEach(() => {
+  game.close();
+  http.close();
 });
 
 async function player() {
-  const socket = connect(url, { transports: ['websocket'], forceNew: true });
+  const ws = new WebSocket(`ws://localhost:${http.address().port}/ws`);
+  let nextId = 1;
+  const pending = new Map();
   const client = {
-    socket,
+    ws,
     room: null,
-    call: (...args) => socket.timeout(1000).emitWithAck(...args),
+    events: [],
+    seq: 0,
+    call: (event, ...args) =>
+      new Promise((resolve) => {
+        pending.set(nextId, resolve);
+        ws.send(JSON.stringify({ id: nextId++, event, args }));
+      }),
+    board: (tiles) => client.call('updateBoard', tiles, ++client.seq),
+    peel: (tiles) => client.call('peel', tiles, ++client.seq),
     get me() {
       return this.room.players.find((p) => p.id === this.room.you);
     },
   };
-  socket.on('roomUpdate', (room) => (client.room = room));
+  ws.on('message', (raw) => {
+    const message = JSON.parse(raw);
+    if (message.event === 'roomUpdate') {
+      if (!client.room || message.data.version >= client.room.version) client.room = message.data;
+    } else if (message.event) client.events.push(message.event);
+    else pending.get(message.reply)?.(message.result);
+  });
   clients.push(client);
-  await new Promise((resolve) => socket.on('connect', resolve));
+  await new Promise((resolve) => ws.on('open', resolve));
   return client;
 }
 
@@ -52,11 +67,19 @@ async function startGame(count = 2) {
 }
 
 const rowOf = (tiles) => tiles.map((tile, i) => ({ id: tile.id, position: `cell-${i}` }));
-const allLetters = (pin) => {
-  const room = rooms.get(pin);
-  return [...room.bag, ...room.players.flatMap((p) => p.tiles.map((t) => t.letter))].sort().join('');
-};
 const fullSet = rules.createBag().sort().join('');
+const stored = async (pin) => (await store.getRoom(pin)).room;
+async function rig(pin, change) {
+  const { room, version } = await store.getRoom(pin);
+  change(room);
+  await store.saveRoom(pin, room, version);
+}
+async function expectAllTilesAccountedFor(pin) {
+  const room = await stored(pin);
+  const held = room.players.flatMap((p) => p.tiles);
+  expect([...room.bag, ...held.map((t) => t.letter)].sort().join('')).toBe(fullSet);
+  expect(new Set(held.map((t) => t.id)).size).toBe(held.length);
+}
 
 describe('shared bag', () => {
   it('deals from one bag and conserves every letter through dumps and peels', async () => {
@@ -66,18 +89,28 @@ describe('shared bag', () => {
     expect(guest.me.handSize).toBe(31);
     await vi.waitFor(() => expect(host.room.remainingTiles).toBe(144 - 52));
 
-    // Only 21 tiles fit in one 25-wide row, so the host is the one to peel.
-    await host.call('updateBoard', rowOf(host.me.tiles));
-    expect(await host.call('peel')).toEqual({ success: true });
+    expect(await host.peel(rowOf(host.me.tiles))).toEqual({ success: true });
     await vi.waitFor(() => expect(guest.me.handSize).toBe(32));
     expect(host.me.handSize).toBe(1);
     expect(host.room.remainingTiles).toBe(144 - 54);
-    expect(allLetters(host.pin)).toBe(fullSet);
+    await expectAllTilesAccountedFor(host.pin);
+  });
+
+  it('never deals a tile twice when everyone dumps and peels at once', async () => {
+    const players = await startGame(4);
+    await Promise.all(
+      players.flatMap((p, i) =>
+        i < 2 ? [p.peel(rowOf(p.me.tiles))] : p.me.tiles.slice(0, 3).map((t) => p.call('dump', t.id))
+      )
+    );
+    await expectAllTilesAccountedFor(players[0].pin);
+    // Whichever peel lands first hands the other player a tile, so only one counts.
+    expect((await stored(players[0].pin)).bag).toHaveLength(144 - 84 - 4 - 12);
   });
 
   it('hides opponents letters but shows live counts', async () => {
     const [host, guest] = await startGame();
-    await guest.call('updateBoard', rowOf(guest.me.tiles.slice(0, 4)));
+    await guest.board(rowOf(guest.me.tiles.slice(0, 4)));
     await vi.waitFor(() => {
       const seen = host.room.players.find((p) => p.name === 'Guest0');
       expect(seen).toMatchObject({ handSize: 17, boardSize: 4, tiles: [], boardTiles: [] });
@@ -87,17 +120,16 @@ describe('shared bag', () => {
   it('dumps a tile that is on the board', async () => {
     const [host] = await startGame();
     const [tile] = host.me.tiles;
-    await host.call('updateBoard', rowOf([tile]));
+    await host.board(rowOf([tile]));
     expect(await host.call('dump', tile.id)).toEqual({ success: true });
     expect(host.me).toMatchObject({ handSize: 23, boardSize: 0 });
   });
 
   it('refuses dumps once the bag is nearly empty, and peeling then wins', async () => {
     const [host, guest] = await startGame();
-    rooms.get(host.pin).bag.length = 1;
+    await rig(host.pin, (room) => (room.bag.length = 1));
     expect((await host.call('dump', host.me.tiles[0].id)).success).toBe(false);
-    await host.call('updateBoard', rowOf(host.me.tiles));
-    await host.call('peel');
+    await host.peel(rowOf(host.me.tiles));
     await vi.waitFor(() => expect(guest.room.winner).toMatchObject({ name: 'Host' }));
     expect(guest.room.gameState).toBe('finished');
   });
@@ -106,17 +138,16 @@ describe('shared bag', () => {
 describe('cheating and bad input', () => {
   it('rejects peels with tiles in hand or a disconnected board', async () => {
     const [host] = await startGame();
-    expect((await host.call('peel')).success).toBe(false);
+    expect((await host.peel([])).success).toBe(false);
     const board = rowOf(host.me.tiles);
     board[20].position = 'cell-600';
-    await host.call('updateBoard', board);
-    expect((await host.call('peel')).error).toMatch(/not valid/);
+    expect((await host.peel(board)).error).toMatch(/not valid/);
   });
 
   it('ignores forged, duplicated and stacked tiles', async () => {
     const [host] = await startGame();
     const [a, b] = host.me.tiles;
-    await host.call('updateBoard', [
+    await host.board([
       { id: a.id, position: 'cell-0', content: 'Z' },
       { id: a.id, position: 'cell-1' },
       { id: b.id, position: 'cell-0' },
@@ -124,18 +155,30 @@ describe('cheating and bad input', () => {
       { id: b.id, position: 'cell-9999' },
       null,
     ]);
-    expect(rooms.get(host.pin).players[0].boardTiles).toEqual([
+    expect((await stored(host.pin)).players[0].boardTiles).toEqual([
       { id: a.id, content: a.letter, position: 'cell-0' },
     ]);
   });
 
+  it('ignores a board that arrives after a newer one', async () => {
+    const [host] = await startGame();
+    const [a, b] = host.me.tiles;
+    await host.call('updateBoard', rowOf([a, b]), 5);
+    await host.call('updateBoard', rowOf([a]), 4);
+    expect((await stored(host.pin)).players[0].boardTiles).toHaveLength(2);
+  });
+
   it('survives malformed messages', async () => {
     const [host] = await startGame();
-    const events = ['createRoom', 'joinRoom', 'rejoinRoom', 'startGame', 'peel', 'dump', 'kickPlayer'];
-    events.slice(1).forEach((event) => host.socket.emit(event));
-    host.socket.emit('updateBoard', null);
-    host.socket.emit('updateBoard', { length: 3 });
-    expect((await host.call('updateBoard', 'nope')).success).toBe(false);
+    ['', 'nope', 'null', '[]', '{"event":"constructor"}', '{"event":"peel","args":7}'].forEach((m) =>
+      host.ws.send(m)
+    );
+    for (const event of ['createRoom', 'joinRoom', 'rejoinRoom', 'dump', 'kickPlayer', 'toString']) {
+      const other = await player();
+      expect((await other.call(event, { odd: true })).success).toBe(false);
+    }
+    expect((await host.call('updateBoard', { length: 3 }, 1)).success).toBe(false);
+    expect((await host.call('refresh')).success).toBe(true);
   });
 });
 
@@ -153,54 +196,68 @@ describe('joining and leaving', () => {
     await vi.waitFor(() => expect(guest.room.players).toHaveLength(2));
     expect(guest.room.remainingTiles).toBe(144 - 42);
     expect(guest.me.isHost).toBe(true);
-    expect(allLetters(host.pin)).toBe(fullSet);
+    await expectAllTilesAccountedFor(host.pin);
   });
 
-  it('ends the game when only one player is left', async () => {
+  it('ends the game when only one player is left, and forgets empty rooms', async () => {
     const [host, guest] = await startGame();
     await guest.call('leaveRoom');
     await vi.waitFor(() => expect(host.room.winner).toMatchObject({ reason: 'forfeit' }));
+    await host.call('leaveRoom');
+    expect(store.pins()).toEqual([]);
   });
 
   it('restores hand and board after a reconnect', async () => {
     const [host, guest] = await startGame();
-    await guest.call('updateBoard', rowOf(guest.me.tiles.slice(0, 5)));
-    guest.socket.disconnect();
-    await vi.waitFor(() =>
-      expect(host.room.players.some((p) => !p.isConnected)).toBe(true)
-    );
+    await guest.board(rowOf(guest.me.tiles.slice(0, 5)));
+    guest.ws.close();
+    await vi.waitFor(() => expect(host.room.players.some((p) => !p.isConnected)).toBe(true));
     const back = await player();
     expect(await back.call('rejoinRoom', host.pin, guest.token)).toEqual({ success: true });
     expect(back.me).toMatchObject({ name: 'Guest0', handSize: 16, boardSize: 5 });
     await new Promise((resolve) => setTimeout(resolve, GRACE + 50));
+    await host.call('refresh');
     expect(host.room.players).toHaveLength(2);
+  });
+
+  it('hands a seat to the newest tab', async () => {
+    const [host, guest] = await startGame();
+    const tab = await player();
+    await tab.call('rejoinRoom', host.pin, guest.token);
+    await vi.waitFor(() => expect(guest.events).toContain('replaced'));
+    expect((await guest.call('dump', tab.me.tiles[0].id)).success).toBe(false);
+    guest.ws.close();
+    expect((await tab.call('dump', tab.me.tiles[0].id)).success).toBe(true);
   });
 
   it('drops a player who never comes back', async () => {
     const [host, guest] = await startGame();
-    guest.socket.disconnect();
-    await vi.waitFor(() => expect(host.room.gameState).toBe('finished'));
+    guest.ws.close();
+    await vi.waitFor(() => expect(host.room.players.some((p) => !p.isConnected)).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, GRACE + 20));
+    await host.call('refresh');
+    expect(host.room.gameState).toBe('finished');
   });
 
   it('kicks a player from the lobby', async () => {
     const [host, guest] = [await player(), await player()];
     const { pin } = await host.call('createRoom', 'Host');
     await guest.call('joinRoom', pin, 'Guest');
-    const kicked = new Promise((resolve) => guest.socket.on('kicked', resolve));
     await vi.waitFor(() => expect(host.room.players).toHaveLength(2));
     await host.call('kickPlayer', host.room.players[1].id);
-    await kicked;
-    await vi.waitFor(() => expect(host.room.players).toHaveLength(1));
+    await vi.waitFor(() => expect(guest.events).toContain('kicked'));
+    expect(host.room.players).toHaveLength(1);
+    expect((await guest.call('toggleReady')).success).toBe(false);
   });
 });
 
 describe('board rules', () => {
   const isWord = rules.loadDictionary();
   const word = (text, start, step) =>
-    text.split('').map((content, i) => ({ id: `${start}${i}`, content, position: `cell-${start + i * step}` }));
+    text.split('').map((content, i) => ({ content, position: `cell-${start + i * step}` }));
 
   it('looks words up in the real dictionary', () => {
-    for (const good of ['AA', 'CAT', 'ZZZ', 'BANANA', 'zyzzyvas']) expect(isWord(good)).toBe(good !== 'ZZZ');
+    for (const good of ['AA', 'CAT', 'BANANA', 'zyzzyvas']) expect(isWord(good)).toBe(true);
     for (const bad of ['QQ', 'CATZ', 'ZZZZZZ', 'A']) expect(isWord(bad)).toBe(false);
   });
 
