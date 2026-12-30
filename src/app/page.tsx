@@ -31,7 +31,7 @@ export default function LandingPage() {
   const [multiplayerError, setMultiplayerError] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const { createRoom, joinRoom, isConnected } = useSocket();
+  const { createRoom, joinRoom, leaveRoom, currentRoom, isConnected, notice } = useSocket();
 
   useEffect(() => {
     setRecentGames(getRecentSessions(3));
@@ -131,6 +131,32 @@ export default function LandingPage() {
             </p>
           </div>
         </header>
+
+        {notice && (
+          <p role="status" className="mb-4 text-sm font-medium" style={{ color: 'var(--red)' }}>
+            {notice.text}
+          </p>
+        )}
+
+        {/* Still seated, e.g. after using the browser's back button */}
+        {currentRoom && !isProcessing && (
+          <div className="card p-4 mb-4 flex items-center justify-between gap-4">
+            <p className="text-sm">
+              You&apos;re still in room <strong>{currentRoom.pin}</strong>.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => router.push(`/multiplayer/lobby?pin=${currentRoom.pin}`)}
+                className="btn-primary"
+              >
+                Return
+              </button>
+              <button onClick={leaveRoom} className="btn-secondary">
+                Leave
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* ── Action Cards ── */}
         <div className="space-y-4">
