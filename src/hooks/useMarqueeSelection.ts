@@ -1,108 +1,81 @@
 'use client';
 
-import { useState, useCallback, RefObject } from 'react';
-import { BoardTile } from '../utils/gameUtils';
+import { RefObject, useEffect, useState } from 'react';
+import { BoardTile } from '@/utils/gameUtils';
 
-export interface MarqueeRect {
+interface Point {
   x: number;
   y: number;
-  width: number;
-  height: number;
-  startX: number; // Store initial X for calculations
-  startY: number; // Store initial Y for calculations
 }
 
 interface UseMarqueeSelectionProps {
-  gridRef: RefObject<HTMLDivElement | null>; // Allow null for current ref
-  tiles: BoardTile[]; // All tiles currently on the board
-  onSelectTiles: (selectedIds: string[]) => void; // Callback to update selected tiles in parent
-  isEnabled: boolean; // To enable/disable marquee selection (e.g. only when not dragging a tile)
+  gridRef: RefObject<HTMLDivElement | null>;
+  tiles: BoardTile[];
+  onSelect: (selectedIds: string[]) => void;
 }
 
-export function useMarqueeSelection({
-  gridRef,
-  tiles,
-  onSelectTiles,
-  isEnabled,
-}: UseMarqueeSelectionProps) {
-  const [marqueeRect, setMarqueeRect] = useState<MarqueeRect | null>(null);
-  const [isSelecting, setIsSelecting] = useState(false);
+// Drag across empty board space to select tiles. Mouse only: on a touch screen
+// the same gesture scrolls the page.
+export function useMarqueeSelection({ gridRef, tiles, onSelect }: UseMarqueeSelectionProps) {
+  const [drag, setDrag] = useState<{ start: Point; end: Point } | null>(null);
+  const isSelecting = drag !== null;
 
-  const handleMouseDown = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      if (!isEnabled || !gridRef.current) return;
-      // Prevent starting marquee if clicking on an already draggable tile to allow tile drag
-      if ((event.target as HTMLElement).closest('[data-draggable-tile="true"]')) {
-        return;
-      }
-
-      setIsSelecting(true);
-      const gridBounds = gridRef.current.getBoundingClientRect();
-      const x = event.clientX - gridBounds.left;
-      const y = event.clientY - gridBounds.top;
-      setMarqueeRect({ x, y, width: 0, height: 0, startX: x, startY: y });
-    },
-    [isEnabled, gridRef]
-  );
-
-  const handleMouseMove = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      if (!isSelecting || !marqueeRect || !gridRef.current) return;
-
-      const gridBounds = gridRef.current.getBoundingClientRect();
-      const currentX = event.clientX - gridBounds.left;
-      const currentY = event.clientY - gridBounds.top;
-
-      const newX = Math.min(currentX, marqueeRect.startX);
-      const newY = Math.min(currentY, marqueeRect.startY);
-      const newWidth = Math.abs(currentX - marqueeRect.startX);
-      const newHeight = Math.abs(currentY - marqueeRect.startY);
-
-      setMarqueeRect((prev) =>
-        prev ? { ...prev, x: newX, y: newY, width: newWidth, height: newHeight } : null
-      );
-    },
-    [isSelecting, marqueeRect, gridRef]
-  );
-
-  const handleMouseUp = useCallback(() => {
-    if (!isSelecting || !marqueeRect || !gridRef.current) {
-      setIsSelecting(false);
-      setMarqueeRect(null);
-      return;
-    }
-
-    const selectedIds: string[] = [];
-    const gridBounds = gridRef.current.getBoundingClientRect();
-
-    tiles.forEach((tile) => {
-      const cellElement = document.getElementById(tile.position);
-      if (cellElement) {
-        const cellRect = cellElement.getBoundingClientRect();
-        const tileX = cellRect.left - gridBounds.left + cellRect.width / 2; // Center of the tile
-        const tileY = cellRect.top - gridBounds.top + cellRect.height / 2; // Center of the tile
-
-        if (
-          tileX >= marqueeRect.x &&
-          tileX <= marqueeRect.x + marqueeRect.width &&
-          tileY >= marqueeRect.y &&
-          tileY <= marqueeRect.y + marqueeRect.height
-        ) {
-          selectedIds.push(tile.id);
-        }
-      }
-    });
-
-    onSelectTiles(selectedIds);
-    setIsSelecting(false);
-    setMarqueeRect(null);
-  }, [isSelecting, marqueeRect, tiles, onSelectTiles, gridRef]);
-
-  return {
-    marqueeRect,
-    isSelecting,
-    initiateMarquee: handleMouseDown, // Renamed for clarity in page.tsx
-    dragMarquee: handleMouseMove, // Renamed for clarity
-    endMarquee: handleMouseUp, // Renamed for clarity
+  const toGridPoint = (event: { clientX: number; clientY: number }): Point => {
+    const bounds = gridRef.current!.getBoundingClientRect();
+    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   };
+
+  const marquee = drag && {
+    left: Math.min(drag.start.x, drag.end.x),
+    top: Math.min(drag.start.y, drag.end.y),
+    width: Math.abs(drag.end.x - drag.start.x),
+    height: Math.abs(drag.end.y - drag.start.y),
+  };
+
+  // Listen on the window so that releasing outside the board still finishes.
+  useEffect(() => {
+    if (!isSelecting) return;
+    const handleMove = (event: PointerEvent) => {
+      const end = toGridPoint(event);
+      setDrag((current) => current && { ...current, end });
+    };
+    const handleUp = () => {
+      const bounds = gridRef.current?.getBoundingClientRect();
+      if (bounds && marquee) {
+        const selected = tiles.filter((tile) => {
+          const cell = document.getElementById(tile.position)?.getBoundingClientRect();
+          if (!cell) return false;
+          const x = cell.left - bounds.left + cell.width / 2;
+          const y = cell.top - bounds.top + cell.height / 2;
+          return (
+            x >= marquee.left &&
+            x <= marquee.left + marquee.width &&
+            y >= marquee.top &&
+            y <= marquee.top + marquee.height
+          );
+        });
+        onSelect(selected.map((tile) => tile.id));
+      }
+      setDrag(null);
+    };
+    const handleCancel = () => setDrag(null);
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleCancel);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleCancel);
+    };
+  });
+
+  const startMarquee = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    if ((event.target as HTMLElement).closest('[data-draggable-tile="true"]')) return;
+    const point = toGridPoint(event);
+    setDrag({ start: point, end: point });
+  };
+
+  return { marquee, startMarquee };
 }
