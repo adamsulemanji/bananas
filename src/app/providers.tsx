@@ -1,11 +1,10 @@
 'use client';
 
 import { SocketProvider } from '@/contexts/SocketContext';
-import { useWordValidation } from '@/hooks/useWordValidation';
+import { useDictionary } from '@/hooks/useBoardValidation';
 
 function DictionaryPreloader() {
-  // Initialize dictionary on app start
-  useWordValidation();
+  useDictionary();
   return null;
 }
 
