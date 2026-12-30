@@ -17,8 +17,8 @@ export default function GridCell({ id, children }: GridCellProps) {
       ref={setNodeRef}
       className="aspect-square min-w-0 p-px"
       style={{
-        border: '1px solid rgba(39,42,56,0.8)',
-        background: isOver ? 'rgba(201,242,61,0.25)' : 'transparent',
+        boxShadow: 'inset 0 0 0 0.5px var(--mat-line)',
+        background: isOver ? 'var(--banana)' : 'transparent',
       }}
     >
       {children}

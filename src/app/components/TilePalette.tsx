@@ -12,38 +12,37 @@ interface TilePaletteProps {
   canDump: boolean;
 }
 
+// Each tile keeps the same slight tilt for as long as it's in the hand.
+const tilt = (id: string) => ((parseInt(id.replace(/\D/g, ''), 10) * 7) % 9) - 4;
+
 // Stays on screen while the board scrolls, so tiles are always within reach.
 function TilePalette({ playerHand, remainingTiles, canDump }: TilePaletteProps) {
   const { isOver, setNodeRef } = useDroppable({ id: 'tile-palette' });
 
   return (
-    <div className="flex gap-2 mb-3 sticky top-2 z-20">
+    <div className="flex gap-3 mb-4 sticky top-2 z-20">
       <div
         ref={setNodeRef}
-        className="flex flex-col gap-2 flex-1 min-w-0 p-3 rounded-lg transition-colors duration-150"
-        style={{
-          background: isOver ? 'var(--surface2)' : 'var(--surface)',
-          border: `1.5px solid ${isOver ? 'rgba(201,242,61,0.4)' : 'var(--border)'}`,
-        }}
+        className="rack flex-1 min-w-0 px-4 pt-2 pb-3"
+        style={{ outline: isOver ? '3px solid var(--banana)' : undefined }}
       >
-        <div className="flex justify-between items-center">
-          <span className="label mb-0">Your Tiles</span>
-          <span
-            className="text-xs font-medium"
-            style={{ color: 'var(--text2)', fontFamily: 'var(--font-outfit)' }}
-          >
-            {isOver ? 'Release to return' : `${playerHand.length} in hand · ${remainingTiles} in bag`}
+        <div className="flex justify-between items-baseline mb-1.5">
+          <span className="font-display text-lg">Your tiles</span>
+          <span className="text-sm font-bold">
+            {playerHand.length} here, {remainingTiles} in the pouch
           </span>
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5 min-h-10">
           {playerHand.map((tile) => (
-            <div key={tile.id} className="w-9 h-9">
-              <GridTile id={tile.id} content={tile.letter} />
+            <div key={tile.id} className="w-10 h-10" style={{ rotate: `${tilt(tile.id)}deg` }}>
+              <div className="tile-pop w-full h-full">
+                <GridTile id={tile.id} content={tile.letter} />
+              </div>
             </div>
           ))}
           {playerHand.length === 0 && (
-            <p className="text-xs py-1" style={{ color: 'var(--text2)' }}>
-              {remainingTiles > 0 ? 'Hand empty. Finish a valid, connected board to draw more.' : 'Hand is empty'}
+            <p className="self-center text-sm font-bold">
+              All out! Get everything into real, joined-up words to keep going.
             </p>
           )}
         </div>

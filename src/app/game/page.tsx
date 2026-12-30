@@ -8,6 +8,7 @@ import GameBoard from '@/app/components/GameBoard';
 import SelectionHint from '@/app/components/SelectionHint';
 import TileDragOverlay from '@/app/components/TileDragOverlay';
 import TilePalette from '@/app/components/TilePalette';
+import TileWord from '@/app/components/TileWord';
 import { useBoardValidation } from '@/hooks/useBoardValidation';
 import { useGameState } from '@/hooks/useGameState';
 import { useTileTable } from '@/hooks/useTileTable';
@@ -44,41 +45,31 @@ function SoloGame() {
   }, [isRoundComplete, remaining, refill, finish]);
 
   if (status !== 'ready') {
-    return (
-      <main className="min-h-screen flex items-center justify-center">
-        <p style={{ color: 'var(--text2)' }}>Loading game…</p>
-      </main>
-    );
+    return <main className="table-top" />;
   }
 
   if (result) {
     return (
-      <main className="min-h-screen p-4 flex items-center justify-center bg-texture">
-        <div
-          className="text-center animate-fadeIn p-10 max-w-sm mx-auto rounded-xl"
-          style={{ background: 'var(--surface)', border: '1.5px solid var(--border2)' }}
-        >
-          <h1 className="text-4xl font-black mb-3 tracking-tight" style={{ color: 'var(--lime)' }}>
-            You won!
+      <main className="pouch p-6 flex items-center justify-center">
+        <div className="pop-in text-center max-w-sm">
+          <h1 className="flex justify-center mb-6">
+            <TileWord word="BANANAS!" size={42} />
           </h1>
-          <p className="text-base mb-6" style={{ color: 'var(--text2)' }}>
-            Puzzle complete.
-          </p>
-          <div
-            className="rounded-lg p-5 mb-6"
-            style={{ background: 'var(--surface2)', border: '1.5px solid var(--border)' }}
-          >
-            <div className="text-3xl font-bold mb-1">{result.score.toLocaleString()}</div>
-            <div className="text-sm" style={{ color: 'var(--text2)' }}>
+          <p className="text-lg mb-6">
+            You used up all 144 tiles in{' '}
+            <strong>
               {Math.floor(result.seconds / 60)}m {result.seconds % 60}s
-            </div>
-          </div>
-          <div className="space-y-2">
-            <button onClick={reset} className="btn-primary">
-              Play Again
+            </strong>
+            .
+          </p>
+          <p className="font-display text-5xl">{result.score.toLocaleString()}</p>
+          <p className="mb-8">points</p>
+          <div className="flex justify-center gap-3">
+            <button onClick={reset} className="btn btn-go">
+              Play again
             </button>
-            <button onClick={() => router.push('/')} className="btn-secondary">
-              Back to Home
+            <button onClick={() => router.push('/')} className="btn btn-plain">
+              Home
             </button>
           </div>
         </div>
@@ -87,40 +78,23 @@ function SoloGame() {
   }
 
   return (
-    <main className="min-h-screen p-4 bg-texture">
+    <main className="table-top p-3 sm:p-5">
       <div className="w-full max-w-7xl mx-auto">
-        <div
-          className="flex justify-between items-center mb-4 py-3"
-          style={{ borderBottom: '1.5px solid var(--border)' }}
-        >
-          <h1 className="text-base font-bold tracking-tight">Bananagrams</h1>
-          <div className="flex items-center gap-4 text-xs" style={{ color: 'var(--text2)' }}>
-            <span
-              className="text-sm font-bold tracking-widest"
-              style={{ fontFamily: 'var(--font-jetbrains)' }}
-            >
-              {pin}
-            </span>
-            <span style={saveFailed ? { color: 'var(--red)' } : undefined}>
-              {saveFailed ? 'Save error' : 'Saved'}
-            </span>
-            <button
-              onClick={() => {
-                if (window.confirm('Reset the game? This will clear all tiles and start fresh.')) {
-                  reset();
-                }
-              }}
-              className="font-semibold uppercase tracking-wider cursor-pointer"
-            >
-              Reset
-            </button>
-            <button
-              onClick={() => router.push('/')}
-              className="font-semibold uppercase tracking-wider cursor-pointer"
-            >
-              Exit
-            </button>
-          </div>
+        <div className="flex justify-between items-center gap-4 mb-3 font-bold text-[#fff3d1]">
+          <button onClick={() => router.push('/')} className="btn-quiet">
+            Home
+          </button>
+          <p className={saveFailed ? 'rounded px-2 bg-[var(--tomato)]' : ''}>
+            {saveFailed ? "Couldn't save your game" : `Saved as game ${pin}`}
+          </p>
+          <button
+            onClick={() => {
+              if (window.confirm('Tip everything back in the pouch and start over?')) reset();
+            }}
+            className="btn-quiet"
+          >
+            Start over
+          </button>
         </div>
 
         <DndContext {...table.dndProps}>

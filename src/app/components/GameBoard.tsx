@@ -69,10 +69,10 @@ export default function GameBoard({
 
   return (
     // Below a usable size the board scrolls instead of squashing its cells.
-    <div className="w-full max-w-5xl mx-auto overflow-x-auto">
+    <div className="mat w-full max-w-5xl mx-auto overflow-x-auto">
       <div
-        className="p-1 rounded-lg"
-        style={{ minWidth: 700, border: '1.5px solid var(--border2)' }}
+        className="p-2"
+        style={{ minWidth: 700 }}
         onPointerDown={startMarquee}
       >
         <div ref={gridRef} className="relative grid grid-cols-25 select-none">
@@ -80,7 +80,7 @@ export default function GameBoard({
           {outline && !marquee && !activeId && (
             <div
               className="absolute pointer-events-none"
-              style={{ ...outline, border: '1.5px dashed var(--lime)' }}
+              style={{ ...outline, border: '2.5px dashed var(--ink)', borderRadius: 8 }}
             />
           )}
           {marquee && (
@@ -88,8 +88,9 @@ export default function GameBoard({
               className="absolute pointer-events-none"
               style={{
                 ...marquee,
-                border: '1px dashed var(--lime)',
-                background: 'var(--lime-bg)',
+                border: '2px dashed var(--ink)',
+                background: 'rgba(255, 209, 46, 0.35)',
+                borderRadius: 8,
               }}
             />
           )}

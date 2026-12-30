@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import TileWord from '@/app/components/TileWord';
 import { useSocket } from '@/contexts/SocketContext';
 
 export default function MultiplayerLobby() {
@@ -33,7 +34,7 @@ export default function MultiplayerLobby() {
   };
 
   const handleKickPlayer = async (playerId: string, playerName: string) => {
-    if (!window.confirm(`Are you sure you want to kick ${playerName}?`)) {
+    if (!window.confirm(`Kick ${playerName} out of the room?`)) {
       return;
     }
 
@@ -48,183 +49,108 @@ export default function MultiplayerLobby() {
   };
 
   const handleLeaveRoom = () => {
-    if (window.confirm('Are you sure you want to leave the room?')) {
+    if (window.confirm('Leave the room?')) {
       leaveRoom();
       router.push('/');
     }
   };
 
-  if (status !== 'connected') {
+  if (status !== 'connected' || !currentRoom) {
     return (
-      <main className="min-h-screen bg-gradient-to-br from-amber-50 to-yellow-100 p-4 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin text-4xl mb-4">⏳</div>
-          <p className="text-gray-600">Connecting to server...</p>
-        </div>
+      <main className="pouch flex items-center justify-center">
+        <p className="font-display text-2xl">Finding your seat…</p>
       </main>
     );
   }
 
-  if (!currentRoom) {
-    return (
-      <main className="min-h-screen bg-gradient-to-br from-amber-50 to-yellow-100 p-4 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-gray-600">Loading room...</p>
-        </div>
-      </main>
-    );
-  }
+  const { players, pin, you } = currentRoom;
+  const me = players.find((p) => p.id === you);
+  const isHost = me?.isHost ?? false;
+  const allReady = players.every((p) => p.isReady || p.isHost);
+  const canStart = isHost && allReady && players.length >= 2;
+  const startingTiles = players.length <= 4 ? 21 : players.length <= 6 ? 15 : 11;
 
-  const currentPlayer = currentRoom.players.find((p) => p.id === currentRoom.you);
-  const isHost = currentPlayer?.isHost || false;
-  const allPlayersReady = currentRoom.players.every((p) => p.isReady || p.isHost);
-  const canStart = isHost && allPlayersReady && currentRoom.players.length >= 2;
+  let hint = 'Hang tight, the host starts the game.';
+  if (players.length < 2) hint = 'You need at least one more player.';
+  else if (isHost) hint = allReady ? 'Everyone’s ready!' : 'Waiting for everyone to be ready.';
+  else if (!me?.isReady) hint = 'Tell the host you’re ready.';
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-amber-50 to-yellow-100 p-4">
-      <div className="max-w-4xl mx-auto pt-8">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-amber-800 mb-2">🍌 Multiplayer Lobby</h1>
-          <div className="bg-white rounded-lg shadow-md inline-block px-6 py-3 mt-4">
-            <p className="text-sm text-gray-600 mb-1">Room PIN:</p>
-            <p className="text-3xl font-mono font-bold text-amber-700">{currentRoom.pin}</p>
-          </div>
-        </div>
+    <main className="pouch px-5 py-10">
+      <div className="max-w-lg mx-auto">
+        <p className="text-lg mb-2">Get your friends to join with this code:</p>
+        <h1 className="mb-8">
+          <TileWord word={pin} size={72} />
+        </h1>
 
-        {/* Players List */}
-        <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-          <h2 className="text-2xl font-bold text-gray-800 mb-4">
-            Players ({currentRoom.players.length}/8)
-          </h2>
-
-          <div className="grid gap-3">
-            {currentRoom.players.map((player) => (
-              <div
-                key={player.id}
-                className={`flex items-center justify-between p-4 rounded-lg border-2 ${
-                  player.id === currentRoom.you
-                    ? 'border-amber-400 bg-amber-50'
-                    : 'border-gray-200 bg-gray-50'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">{player.isHost ? '👑' : '🎮'}</span>
-                  <div>
-                    <p className="font-semibold text-gray-800">
-                      {player.name}
-                      {player.id === currentRoom.you && ' (You)'}
-                    </p>
-                    <p className="text-sm text-gray-600">{!player.isConnected ? 'Reconnecting…' : player.isHost ? 'Host' : 'Player'}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {!player.isHost && (
-                    <>
-                      <span
-                        className={`px-3 py-1 rounded-full text-sm font-semibold ${
-                          player.isReady ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
-                        }`}
-                      >
-                        {player.isReady ? '✓ Ready' : 'Not Ready'}
-                      </span>
-                      
-                      {/* Kick button - only visible to host */}
-                      {isHost && player.id !== currentRoom.you && (
-                        <button
-                          onClick={() => handleKickPlayer(player.id, player.name)}
-                          disabled={kickingPlayer === player.id}
-                          className="px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 rounded-full text-sm font-semibold transition-colors disabled:opacity-50"
-                          title="Kick player"
-                        >
-                          {kickingPlayer === player.id ? '...' : 'Kick'}
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {currentRoom.players.length < 8 && (
-            <p className="text-center text-gray-500 text-sm mt-4">
-              Waiting for more players to join...
-            </p>
-          )}
-        </div>
-
-        {/* Game Rules */}
-        <div className="bg-blue-50 rounded-lg p-4 mb-6">
-          <h3 className="font-semibold text-blue-900 mb-2">Game Rules:</h3>
-          <ul className="text-sm text-blue-800 space-y-1">
-            <li>
-              •{' '}
-              {currentRoom.players.length <= 4
-                ? '21'
-                : currentRoom.players.length <= 6
-                  ? '15'
-                  : '11'}{' '}
-              tiles per player to start
+        <ul className="note divide-y-2 divide-[var(--mat-line)] mb-6 px-5">
+          {players.map((player) => (
+            <li key={player.id} className="flex items-center justify-between gap-3 py-3">
+              <span className="font-display text-xl truncate">
+                {player.name}
+                {player.id === you && ' (you)'}
+              </span>
+              <span className="flex items-center gap-3 shrink-0 text-sm font-bold">
+                {!player.isConnected ? (
+                  'dropped out…'
+                ) : player.isHost ? (
+                  'host'
+                ) : player.isReady ? (
+                  <span style={{ color: 'var(--leaf)' }}>Ready!</span>
+                ) : (
+                  'not ready yet'
+                )}
+                {isHost && player.id !== you && (
+                  <button
+                    onClick={() => handleKickPlayer(player.id, player.name)}
+                    disabled={kickingPlayer === player.id}
+                    className="btn-quiet"
+                    style={{ color: 'var(--tomato)' }}
+                  >
+                    Kick
+                  </button>
+                )}
+              </span>
             </li>
-            <li>• When someone empties their hand, everyone draws 1 tile</li>
-            <li>• Trade 1 tile for 3 new ones anytime</li>
-            <li>• First to empty their hand when tiles run out wins!</li>
-          </ul>
-        </div>
+          ))}
+        </ul>
 
-        {/* Error Message */}
         {error && (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
+          <p role="alert" className="mb-4 font-bold" style={{ color: 'var(--tomato-edge)' }}>
             {error}
-          </div>
+          </p>
         )}
 
-        {/* Action Buttons */}
-        <div className="flex gap-4 justify-center">
-          {!isHost && currentPlayer && (
-            <button
-              onClick={toggleReady}
-              className={`px-6 py-3 rounded-lg font-semibold transition-colors ${
-                currentPlayer.isReady
-                  ? 'bg-gray-300 hover:bg-gray-400 text-gray-700'
-                  : 'bg-green-500 hover:bg-green-600 text-white'
-              }`}
-            >
-              {currentPlayer.isReady ? 'Cancel Ready' : 'Ready to Start'}
-            </button>
-          )}
-
-          {isHost && (
+        <div className="flex items-center gap-3 mb-2">
+          {isHost ? (
             <button
               onClick={handleStartGame}
               disabled={!canStart || isStarting}
-              className={`px-6 py-3 rounded-lg font-semibold transition-colors ${
-                canStart && !isStarting
-                  ? 'bg-green-500 hover:bg-green-600 text-white'
-                  : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-              }`}
+              className="btn btn-go"
             >
-              {isStarting ? 'Starting...' : 'Start Game'}
+              {isStarting ? 'Dealing…' : 'Start game'}
+            </button>
+          ) : (
+            <button
+              onClick={toggleReady}
+              className={`btn ${me?.isReady ? 'btn-plain' : 'btn-go'}`}
+            >
+              {me?.isReady ? 'Wait, not yet' : "I'm ready"}
             </button>
           )}
-
-          <button
-            onClick={handleLeaveRoom}
-            className="px-6 py-3 bg-red-500 hover:bg-red-600 text-white rounded-lg font-semibold transition-colors"
-          >
-            Leave Room
+          <button onClick={handleLeaveRoom} className="btn btn-plain">
+            Leave
           </button>
         </div>
+        <p className="font-bold mb-10">{hint}</p>
 
-        {isHost && !canStart && (
-          <p className="text-center text-gray-600 text-sm mt-4">
-            {currentRoom.players.length < 2
-              ? 'Need at least 2 players to start'
-              : 'Waiting for all players to be ready...'}
-          </p>
-        )}
+        <h2 className="font-display text-2xl mb-2">How to play</h2>
+        <ul className="space-y-1.5 list-disc pl-5">
+          <li>Everyone gets {startingTiles} tiles. Build your own crossword with all of them.</li>
+          <li>Use your last tile and everyone, you included, draws another. That’s a peel.</li>
+          <li>Stuck with a Q? Dump it in the pouch and take three tiles instead.</li>
+          <li>When there aren’t enough tiles to go around, the first to finish wins.</li>
+        </ul>
       </div>
     </main>
   );

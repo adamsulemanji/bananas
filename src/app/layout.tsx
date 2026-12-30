@@ -1,23 +1,22 @@
 import type { Metadata } from "next";
-import { Outfit, JetBrains_Mono } from "next/font/google";
+import { Lilita_One, Nunito } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 
-const outfit = Outfit({
-  variable: "--font-outfit",
+const lilita = Lilita_One({
+  variable: "--font-lilita",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: "400",
 });
 
-const jetbrains = JetBrains_Mono({
-  variable: "--font-jetbrains",
+const nunito = Nunito({
+  variable: "--font-nunito",
   subsets: ["latin"],
-  weight: ["400", "500", "700"],
 });
 
 export const metadata: Metadata = {
   title: "Bananagrams",
-  description: "The word tile game — solo or with friends.",
+  description: "The word tile game, solo or with friends.",
 };
 
 export default function RootLayout({
@@ -27,7 +26,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${outfit.variable} ${jetbrains.variable} antialiased`}>
+      <body className={`${lilita.variable} ${nunito.variable} antialiased`}>
         <Providers>
           {children}
         </Providers>

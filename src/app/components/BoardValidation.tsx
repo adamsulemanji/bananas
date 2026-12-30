@@ -7,83 +7,44 @@ interface BoardValidationProps {
   tileCount: number;
 }
 
-const chipStyle = (valid: boolean): React.CSSProperties => ({
-  fontFamily: 'var(--font-jetbrains)',
-  fontSize: '0.7rem',
-  fontWeight: 600,
-  padding: '2px 8px',
-  borderRadius: '4px',
-  background: valid ? 'var(--green-bg)' : 'var(--red-bg)',
-  border: `1px solid ${valid ? 'rgba(56,201,138,0.3)' : 'rgba(240,84,84,0.3)'}`,
-  color: valid ? 'var(--green)' : 'var(--red)',
-});
+function headline({ validation, tileCount }: BoardValidationProps): string {
+  const { dictionary, isValid, isConnected, invalidWords, isolatedTiles } = validation;
+  if (dictionary === 'loading') return 'Fetching the dictionary…';
+  if (dictionary === 'error') return "Can't reach the dictionary. Trying again…";
+  if (tileCount === 0) return 'Drag a tile over to get started';
+  if (isValid) return 'Looking good!';
+  if (invalidWords.length > 0) return invalidWords.length === 1 ? "That's not a word" : 'Some of these aren’t words';
+  if (isolatedTiles.length > 0) return 'A tile is all on its own';
+  if (!isConnected) return 'Join your words together';
+  return 'Keep going';
+}
 
-export default function BoardValidation({ validation, tileCount }: BoardValidationProps) {
-  const { dictionary, isValid, isConnected, validWords, invalidWords, isolatedTiles } = validation;
-
-  let message: string | null = null;
-  if (dictionary === 'loading') message = 'Loading dictionary…';
-  else if (dictionary === 'error') message = 'Could not load the dictionary. Retrying…';
-  else if (tileCount === 0) message = 'Place tiles to begin';
-
-  if (message) {
-    return (
-      <div
-        className="px-3 py-2 rounded-lg text-xs font-medium"
-        style={{
-          background: 'var(--surface)',
-          color: 'var(--text2)',
-          border: '1.5px solid var(--border)',
-        }}
-      >
-        {message}
-      </div>
-    );
-  }
+export default function BoardValidation(props: BoardValidationProps) {
+  const { isValid, validWords, invalidWords } = props.validation;
 
   return (
-    <div
-      className="p-3 rounded-lg space-y-2"
-      style={{
-        background: 'var(--surface)',
-        border: `1.5px solid ${
-          isValid
-            ? 'rgba(56,201,138,0.35)'
-            : invalidWords.length > 0
-              ? 'rgba(240,84,84,0.35)'
-              : 'var(--border)'
-        }`,
-      }}
-    >
-      <span
-        className="block text-xs font-bold uppercase tracking-widest"
-        style={{ color: isValid ? 'var(--green)' : 'var(--red)' }}
+    <div className="note p-4">
+      <p
+        className="font-display text-xl leading-tight"
+        style={{ color: isValid ? 'var(--leaf)' : undefined }}
       >
-        {isValid ? 'Board Valid' : 'Board Invalid'}
-      </span>
-      {!isConnected && (
-        <p className="text-xs" style={{ color: 'var(--red)' }}>
-          Tiles must all be connected
-        </p>
-      )}
-      {isolatedTiles.length > 0 && (
-        <p className="text-xs" style={{ color: '#f5c842' }}>
-          {isolatedTiles.length} isolated tile{isolatedTiles.length > 1 ? 's' : ''}
-        </p>
-      )}
+        {headline(props)}
+      </p>
       {validWords.length + invalidWords.length > 0 && (
-        <div className="flex flex-wrap gap-1">
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-sm font-extrabold">
           {invalidWords.map((w) => (
-            <span key={`${w.direction}-${w.startPosition}`} style={chipStyle(false)}>
+            <li
+              key={`${w.direction}-${w.startPosition}`}
+              className="line-through decoration-2"
+              style={{ color: 'var(--tomato)' }}
+            >
               {w.word}
-            </span>
+            </li>
           ))}
           {validWords.map((w) => (
-            <span key={`${w.direction}-${w.startPosition}`} style={chipStyle(true)}>
-              {w.word}
-            </span>
+            <li key={`${w.direction}-${w.startPosition}`}>{w.word}</li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
