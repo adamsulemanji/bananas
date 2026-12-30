@@ -15,11 +15,10 @@ export default function GridCell({ id, children }: GridCellProps) {
     <div
       id={id}
       ref={setNodeRef}
-      className="w-full h-full min-h-[32px] aspect-square p-0.5 relative"
+      className="aspect-square min-w-0 p-px"
       style={{
         border: '1px solid rgba(39,42,56,0.8)',
-        background: isOver ? 'rgba(201,242,61,0.08)' : 'transparent',
-        transition: 'background 0.1s',
+        background: isOver ? 'rgba(201,242,61,0.25)' : 'transparent',
       }}
     >
       {children}
