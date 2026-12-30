@@ -1,156 +1,62 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { BoardTile, PlayerTile, GameStartData, PeelData } from '@/types/multiplayer';
+import { useCallback, useEffect, useState } from 'react';
 import { useSocket } from '@/contexts/SocketContext';
+import { applyDrop, applyTranspose, Placement, reconcile } from '@/utils/placement';
 
+const EMPTY: Placement = { tiles: [], playerHand: [] };
+
+// The server owns which tiles you have; this hook owns where you've put them.
+// Every room update is reconciled into the local placement, and every local
+// change to the board is sent back.
 export function useMultiplayerGameState() {
-  const [tiles, setTiles] = useState<BoardTile[]>([]);
-  const [playerHand, setPlayerHand] = useState<PlayerTile[]>([]);
-  const [remainingTiles, setRemainingTiles] = useState<number>(0);
-  const [gameInitialized, setGameInitialized] = useState(false);
-
-  const tileCounterRef = useRef(1);
-  // Ref so the gameStart listener doesn't close over stale state
-  const gameInitializedRef = useRef(false);
+  const { currentRoom, isConnected, updateBoard } = useSocket();
+  const [local, setLocal] = useState<{ roomId: string | null; placement: Placement }>({
+    roomId: null,
+    placement: EMPTY,
+  });
 
   useEffect(() => {
-    gameInitializedRef.current = gameInitialized;
-  }, [gameInitialized]);
+    const me = currentRoom?.players.find((player) => player.id === currentRoom.you);
+    if (!currentRoom || !me || currentRoom.gameState === 'waiting') return;
 
-  const { currentRoom, playerName, gameStartData, onGameStart } = useSocket();
-
-  const getNextTileId = () => {
-    const id = `tile-${tileCounterRef.current}`;
-    tileCounterRef.current += 1;
-    return id;
-  };
-
-  // Primary: listen for the gameStart socket event
-  useEffect(() => {
-    if (!playerName) return;
-
-    const unsubscribe = onGameStart((data: GameStartData) => {
-      if (gameInitializedRef.current) return;
-
-      const currentPlayer = data.players.find((p) => p.name === playerName);
-      if (currentPlayer) {
-        setPlayerHand(currentPlayer.tiles);
-        setRemainingTiles(data.remainingTiles);
-        setGameInitialized(true);
+    setLocal((prev) => {
+      if (prev.roomId !== currentRoom.id) {
+        // First update for this game, or a page refresh: take the server's layout.
+        return {
+          roomId: currentRoom.id,
+          placement: { tiles: me.boardTiles, playerHand: me.tiles },
+        };
       }
+      const placement = reconcile(prev.placement, me);
+      return placement === prev.placement ? prev : { ...prev, placement };
     });
+  }, [currentRoom]);
 
-    return () => unsubscribe();
-  }, [playerName, onGameStart]);
+  const { roomId, placement } = local;
+  const { tiles, playerHand } = placement;
 
-  // Fallback: use cached gameStartData from context (handles page refresh)
+  // Runs again after a reconnect, so moves made while offline get through.
   useEffect(() => {
-    if (!gameStartData || !playerName || gameInitialized) return;
+    if (roomId && isConnected) updateBoard(tiles);
+  }, [roomId, isConnected, tiles, updateBoard]);
 
-    const currentPlayer = gameStartData.players.find((p) => p.name === playerName);
-    if (currentPlayer) {
-      setPlayerHand(currentPlayer.tiles);
-      setRemainingTiles(gameStartData.remainingTiles);
-      setGameInitialized(true);
-    }
-  }, [gameStartData, playerName, gameInitialized]);
-
-  // Fallback: initialize from currentRoom if game is already in progress
-  useEffect(() => {
-    if (!currentRoom || currentRoom.gameState !== 'playing' || gameInitialized || !playerName) return;
-
-    const currentPlayer = currentRoom.players.find((p) => p.name === playerName);
-    if (currentPlayer?.tiles?.length) {
-      setPlayerHand(currentPlayer.tiles);
-      setRemainingTiles(currentRoom.remainingTiles ?? 0);
-      setGameInitialized(true);
-    }
-  }, [currentRoom, playerName, gameInitialized]);
-
-  const handlePeelEvent = useCallback(
-    (data: PeelData) => {
-      const currentPlayer = data.players.find((p) => p.name === playerName);
-      if (currentPlayer) {
-        setPlayerHand((prevHand) => {
-          const existingIds = new Set(prevHand.map((t) => t.id));
-          const newTiles = currentPlayer.tiles.filter((t) => !existingIds.has(t.id));
-          return [...prevHand, ...newTiles];
-        });
-        setRemainingTiles(data.remainingTiles);
-      }
-    },
-    [playerName]
-  );
-
-  const handleDumpResult = useCallback((oldTileId: string, newTiles: PlayerTile[]) => {
-    setPlayerHand((prevHand) => {
-      const filtered = prevHand.filter((tile) => tile.id !== oldTileId);
-      return [...filtered, ...newTiles];
+  const update = useCallback((change: (placement: Placement) => Placement) => {
+    setLocal((prev) => {
+      const next = change(prev.placement);
+      return next === prev.placement ? prev : { ...prev, placement: next };
     });
   }, []);
 
-  const handlePlayerDumpEvent = useCallback((data: { remainingTiles: number }) => {
-    setRemainingTiles(data.remainingTiles);
-  }, []);
-
-  // Preserve the original tile ID when moving back from board to hand so the
-  // server can still match it against player.tiles when validating peel.
-  const addTileToHand = useCallback((letter: string, id?: string) => {
-    const tileId = id ?? getNextTileId();
-    setPlayerHand((prevHand) => [...prevHand, { id: tileId, letter }]);
-  }, []);
-
-  const returnTileToBag = useCallback((_letter: string) => {
-    // In multiplayer, tiles don't go back to bag individually
-  }, []);
-
-  const drawTiles = useCallback((_count: number) => {
-    // In multiplayer, drawing is handled by the server
-  }, []);
-
-  const getHandTile = useCallback(
-    (id: string) => playerHand.find((tile) => tile.id === id),
-    [playerHand]
+  const drop = useCallback(
+    (activeId: string, overId: string, selectedIds: string[]) =>
+      update((prev) => applyDrop(prev, activeId, overId, selectedIds)),
+    [update]
   );
-  const getBoardTile = useCallback((id: string) => tiles.find((tile) => tile.id === id), [tiles]);
-  const getTileAtPosition = useCallback(
-    (cellId: string) => tiles.find((tile) => tile.position === cellId),
-    [tiles]
+  const transpose = useCallback(
+    (selectedIds: string[]) => update((prev) => applyTranspose(prev, selectedIds)),
+    [update]
   );
 
-  const removeTileFromHand = useCallback((id: string) => {
-    setPlayerHand((prevHand) => prevHand.filter((tile) => tile.id !== id));
-  }, []);
-
-  const removeTileFromBoard = useCallback((id: string) => {
-    setTiles((prevTiles) => prevTiles.filter((tile) => tile.id !== id));
-  }, []);
-
-  const addTileToBoard = useCallback((newTile: BoardTile) => {
-    setTiles((prevTiles) => [...prevTiles, newTile]);
-  }, []);
-
-  const updateTilePositions = useCallback((updater: (prevTiles: BoardTile[]) => BoardTile[]) => {
-    setTiles(updater);
-  }, []);
-
-  return {
-    tiles,
-    playerHand,
-    remainingTiles,
-    handlePeelEvent,
-    handleDumpResult,
-    handlePlayerDumpEvent,
-    drawTiles,
-    returnTileToBag,
-    getHandTile,
-    getBoardTile,
-    getTileAtPosition,
-    removeTileFromHand,
-    removeTileFromBoard,
-    addTileToBoard,
-    updateTilePositions,
-    addTileToHand,
-  };
+  return { isLoaded: roomId !== null, tiles, playerHand, drop, transpose };
 }
