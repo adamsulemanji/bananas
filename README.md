@@ -16,6 +16,8 @@ npm test
 - `server/room.js`, `server/rules.js`: the multiplayer game. The server owns the bag and checks every peel
 - `server/gameService.js`: connects rooms to players. Runs on `localServer.js` + `memoryStore.js`
   locally, and on `lambda.js` + `dynamoStore.js` in AWS
+- `src/hooks/useTileTable.ts`: every way to move tiles (drag, tap, type, undo), shared by solo and multiplayer
+- `src/utils/daily.ts`: the daily puzzle, generated from the date
 - `public/words.txt`: the dictionary, one word per line. Must stay sorted
 
 ## Deploy
@@ -26,7 +28,7 @@ npm run deploy
 ```
 
 This builds the site and deploys `BananasStack` with your AWS credentials (us-east-1). Pushing to
-GitHub does not deploy.
+GitHub runs the tests but does not deploy.
 
 Nothing runs while nobody is playing. Lambda, DynamoDB and CloudFront fit in AWS's always-free
 allowances. The metered parts are WebSocket messages ($1 per million) and a few MB of S3. The table
