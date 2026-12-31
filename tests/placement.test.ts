@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { applyDrop, applyTranspose, Placement, reconcile } from '@/utils/placement';
+import {
+  applyDrop,
+  applyTranspose,
+  Placement,
+  reconcile,
+  restoreLayout,
+  typeLetter,
+} from '@/utils/placement';
 
 const at = (row: number, col: number) => `cell-${row * 25 + col}`;
 const tile = (id: string, row: number, col: number) => ({ id, content: id, position: at(row, col) });
@@ -75,5 +82,36 @@ describe('reconcile', () => {
   it('drops tiles the server took away and is a no-op when in sync', () => {
     expect(reconcile(local, { tiles: [{ id: 'B', letter: 'B' }] }).tiles).toEqual([]);
     expect(reconcile(local, { tiles: local.playerHand, boardTiles: local.tiles })).toBe(local);
+  });
+});
+
+describe('typing and undo', () => {
+  const start: Placement = {
+    tiles: [{ id: 'a', content: 'A', position: 'cell-0' }],
+    playerHand: [
+      { id: 'b', letter: 'B' },
+      { id: 'c', letter: 'C' },
+    ],
+  };
+
+  it('places a typed letter, replacing what was there', () => {
+    const next = typeLetter(start, 'cell-0', 'B')!;
+    expect(next.tiles).toEqual([{ id: 'b', content: 'B', position: 'cell-0' }]);
+    expect(next.playerHand.map((tile) => tile.id).sort()).toEqual(['a', 'c']);
+  });
+
+  it('types through a matching letter and refuses ones you lack', () => {
+    expect(typeLetter(start, 'cell-0', 'A')).toBe(start);
+    expect(typeLetter(start, 'cell-1', 'Z')).toBeNull();
+  });
+
+  it('restores a layout without losing new tiles or reviving dumped ones', () => {
+    const now: Placement = {
+      tiles: [{ id: 'b', content: 'B', position: 'cell-5' }],
+      playerHand: [{ id: 'new', letter: 'N' }],
+    };
+    const next = restoreLayout(now, start.tiles);
+    expect(next.tiles).toEqual([]); // 'a' has been dumped since
+    expect(next.playerHand.map((tile) => tile.id).sort()).toEqual(['b', 'new']);
   });
 });

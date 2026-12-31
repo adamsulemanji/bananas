@@ -3,17 +3,15 @@
 import { DragOverlay } from '@dnd-kit/core';
 import GridTile from './GridTile';
 import { Placement } from '@/utils/placement';
-import { getCellCoordinates } from '@/utils/gridUtils';
+import { getCellCoordinates, GRID_SIZE } from '@/utils/gridUtils';
 
 interface TileDragOverlayProps extends Placement {
   selectedIds: string[];
   activeId: string | null;
 }
 
-function cellStep(): number {
-  const left = (id: string) => document.getElementById(id)?.getBoundingClientRect().left ?? 0;
-  return left('cell-1') - left('cell-0');
-}
+const cellSize = () =>
+  (document.querySelector('[data-grid]')?.getBoundingClientRect().width ?? 0) / GRID_SIZE;
 
 // The overlay box already sits exactly over the tile being dragged, so the rest
 // of a selection only needs whole-cell offsets from it.
@@ -32,7 +30,7 @@ export default function TileDragOverlay({
       ? tiles.filter((tile) => tile.id !== activeId && selectedIds.includes(tile.id))
       : [];
     const [activeRow, activeCol] = active ? getCellCoordinates(active.position) : [0, 0];
-    const step = group.length > 0 ? cellStep() : 0;
+    const size = group.length > 0 ? cellSize() : 0;
 
     content = (
       <div className="relative w-full h-full" data-drag-overlay="true">
@@ -43,7 +41,7 @@ export default function TileDragOverlay({
             <div
               key={tile.id}
               className="absolute w-full h-full"
-              style={{ left: (col - activeCol) * step, top: (row - activeRow) * step }}
+              style={{ left: (col - activeCol) * size, top: (row - activeRow) * size }}
             >
               <GridTile id={tile.id} content={tile.content} isSelected />
             </div>

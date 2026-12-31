@@ -91,6 +91,31 @@ export function applyTranspose<T extends Placement>(placement: T, selectedIds: s
   return moved ? { ...placement, tiles: moved } : placement;
 }
 
+// Put a typed letter on a cell, using a matching tile from the hand and sending
+// back whatever was there. A cell already showing that letter is left alone, so
+// you can type straight through a crossing word. Null if you don't have it.
+export function typeLetter<T extends Placement>(placement: T, cellId: string, letter: string): T | null {
+  const occupant = placement.tiles.find((tile) => tile.position === cellId);
+  if (occupant?.content === letter) return placement;
+  const tile = placement.playerHand.find((candidate) => candidate.letter === letter);
+  if (!tile) return null;
+  const cleared = occupant ? applyDrop(placement, occupant.id, 'tile-palette', []) : placement;
+  return applyDrop(cleared, tile.id, cellId, []);
+}
+
+// Go back to an earlier board layout using whichever tiles are still around;
+// tiles drawn since then stay in the hand.
+export function restoreLayout<T extends Placement>(placement: T, layout: BoardTile[]): T {
+  const all = [
+    ...placement.playerHand,
+    ...placement.tiles.map(({ id, content }) => ({ id, letter: content })),
+  ];
+  const owned = new Set(all.map((tile) => tile.id));
+  const tiles = layout.filter((tile) => owned.has(tile.id));
+  const placed = new Set(tiles.map((tile) => tile.id));
+  return { ...placement, tiles, playerHand: all.filter((tile) => !placed.has(tile.id)) };
+}
+
 // Bring local tiles in line with what the server says this player owns. The
 // server decides which tiles exist; the player decides where they are, so tiles
 // already on the local board stay put.

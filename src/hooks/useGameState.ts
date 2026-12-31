@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   deserializeGameState,
+  generatePin,
+  GameSession,
   getGameSession,
   saveGameSession,
   serializeGameState,
 } from '@/utils/gameSession';
-import { applyDrop, applyTranspose } from '@/utils/placement';
+import { createDailyGame, dailyGameId, todayKey } from '@/utils/daily';
+import { Placement } from '@/utils/placement';
 import { createSoloGame, drawTiles, dumpTile, SoloGame } from '@/utils/soloGame';
 import { REFILL_AMOUNT } from '@/utils/config';
 
@@ -18,13 +21,14 @@ export interface SoloResult {
 
 interface LoadedGame {
   pin: string;
+  daily?: string;
   game: SoloGame;
   result: SoloResult | null;
 }
 
 const EMPTY_GAME: SoloGame = { tiles: [], playerHand: [], letterBag: [], tileCounter: 1 };
 
-function restoreGame(saved: unknown): SoloGame {
+function restoreGame(saved: unknown, daily?: string): SoloGame {
   if (typeof saved === 'string' && saved.length > 0) {
     try {
       const game: SoloGame = deserializeGameState(saved);
@@ -33,7 +37,18 @@ function restoreGame(saved: unknown): SoloGame {
       console.error('Saved game is unreadable, starting over:', error);
     }
   }
-  return createSoloGame();
+  return daily ? createDailyGame(daily) : createSoloGame();
+}
+
+// Today's puzzle is created the first time it's opened.
+function openSession(gameId: string): GameSession | null {
+  const existing = getGameSession(gameId);
+  const daily = todayKey();
+  if (existing || gameId !== dailyGameId(daily)) return existing;
+  const now = new Date();
+  const session = { gameId, pin: generatePin(), createdAt: now, lastSaved: now, gameState: '', daily };
+  saveGameSession(session);
+  return session;
 }
 
 // Loads, plays and saves one solo game. `status` is 'missing' when there is no
@@ -49,7 +64,7 @@ export function useGameState(gameId: string) {
     clock.current.base + Math.floor((Date.now() - clock.current.since) / 1000);
 
   useEffect(() => {
-    const session = getGameSession(gameId);
+    const session = openSession(gameId);
     if (!session) {
       setStatus('missing');
       return;
@@ -57,7 +72,8 @@ export function useGameState(gameId: string) {
     clock.current = { base: session.elapsedSeconds ?? 0, since: Date.now() };
     setLoaded({
       pin: session.pin,
-      game: restoreGame(session.gameState),
+      daily: session.daily,
+      game: restoreGame(session.gameState, session.daily),
       result: session.isCompleted
         ? { score: session.finalScore ?? 0, seconds: session.completionTime ?? 0 }
         : null,
@@ -100,13 +116,13 @@ export function useGameState(gameId: string) {
     });
   }, []);
 
-  const drop = useCallback(
-    (activeId: string, overId: string, selectedIds: string[]) =>
-      update((game) => applyDrop(game, activeId, overId, selectedIds)),
-    [update]
-  );
-  const transpose = useCallback(
-    (selectedIds: string[]) => update((game) => applyTranspose(game, selectedIds)),
+  const place = useCallback(
+    (change: (placement: Placement) => Placement) =>
+      update((game) => {
+        const placement = { tiles: game.tiles, playerHand: game.playerHand };
+        const next = change(placement);
+        return next === placement ? game : { ...game, ...next };
+      }),
     [update]
   );
   const dump = useCallback((id: string) => update((game) => dumpTile(game, id)), [update]);
@@ -128,10 +144,10 @@ export function useGameState(gameId: string) {
     status,
     saveFailed,
     pin: loaded?.pin ?? null,
+    daily: loaded?.daily,
     result: loaded?.result ?? null,
     game: loaded?.game ?? EMPTY_GAME,
-    drop,
-    transpose,
+    place,
     dump,
     refill,
     finish,
