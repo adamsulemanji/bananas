@@ -1,11 +1,11 @@
-// Word lookup backed by /words.txt (~170k words), loaded once per page.
+// Word lookup in /words.txt (~170k sorted words), downloaded once per page.
+//
+// The file is searched as one long string instead of being split into a Set.
+// That skips building 170k strings, which stalls slower phones at startup, and a
+// lookup still only takes about twenty comparisons.
 class WordValidator {
-  private words: Set<string> | null = null;
+  private words: string | null = null;
   private loading: Promise<void> | null = null;
-
-  get isReady(): boolean {
-    return this.words !== null;
-  }
 
   // Concurrent callers share one download; a failed one can be retried.
   load(): Promise<void> {
@@ -19,13 +19,27 @@ class WordValidator {
   private async fetchWords(): Promise<void> {
     const response = await fetch('/words.txt');
     if (!response.ok) throw new Error(`Failed to fetch words.txt: ${response.status}`);
-    const words = (await response.text()).toUpperCase().split(/\s+/).filter(Boolean);
-    if (words.length === 0) throw new Error('words.txt is empty');
-    this.words = new Set(words);
+    const text = await response.text();
+    if (!text) throw new Error('words.txt is empty');
+    this.words = text;
   }
 
   isValidWord(word: string): boolean {
-    return word.length >= 2 && (this.words?.has(word.toUpperCase()) ?? false);
+    if (!this.words || word.length < 2) return false;
+    const target = word.toLowerCase();
+    let low = 0;
+    let high = this.words.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      const start = mid === 0 ? 0 : this.words.lastIndexOf('\n', mid - 1) + 1;
+      const newline = this.words.indexOf('\n', mid);
+      const end = newline === -1 ? this.words.length : newline;
+      const candidate = this.words.slice(start, end).trim();
+      if (candidate === target) return true;
+      if (candidate < target) low = end + 1;
+      else high = start;
+    }
+    return false;
   }
 }
 

@@ -41,11 +41,8 @@ export function extractWordsFromBoard(tiles: BoardTile[]): ExtractedWord[] {
   if (tiles.length === 0) return [];
   
   const grid = buildGrid(tiles);
+  const tileAt = new Map(tiles.map((tile) => [tile.position, tile]));
   const words: ExtractedWord[] = [];
-  
-  // Track which tiles have been included in words to avoid duplicates
-  const processedHorizontal = new Set<string>();
-  const processedVertical = new Set<string>();
   
   // Extract horizontal words
   for (let row = 0; row < GRID_SIZE; row++) {
@@ -62,10 +59,9 @@ export function extractWordsFromBoard(tiles: BoardTile[]): ExtractedWord[] {
           startCol = col;
         }
         currentWord += letter;
-        const tile = tiles.find(t => t.position === cellId);
+        const tile = tileAt.get(cellId);
         if (tile) {
           wordTiles.push({ tileId: tile.id, position: cellId, letter });
-          processedHorizontal.add(cellId);
         }
       } else {
         // End of word
@@ -109,10 +105,9 @@ export function extractWordsFromBoard(tiles: BoardTile[]): ExtractedWord[] {
           startRow = row;
         }
         currentWord += letter;
-        const tile = tiles.find(t => t.position === cellId);
+        const tile = tileAt.get(cellId);
         if (tile) {
           wordTiles.push({ tileId: tile.id, position: cellId, letter });
-          processedVertical.add(cellId);
         }
       } else {
         // End of word
