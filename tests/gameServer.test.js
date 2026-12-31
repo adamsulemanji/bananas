@@ -267,3 +267,41 @@ describe('board rules', () => {
     expect(rules.isBoardComplete(word('CAT', 23, 1), isWord)).toBe(false);
   });
 });
+
+describe('rematch', () => {
+  it('keeps the room and scores, and shows boards only once the game is over', async () => {
+    const [host, guest] = await startGame();
+    const winOnce = async () => {
+      await rig(host.pin, (room) => (room.bag = []));
+      const all = [...host.me.tiles, ...host.me.boardTiles];
+      expect(host.room.players.find((p) => p.id !== host.room.you).tiles).toEqual([]);
+      expect(await host.peel(rowOf(all))).toEqual({ success: true });
+      await vi.waitFor(() => expect(guest.room.gameState).toBe('finished'));
+    };
+    await winOnce();
+    expect(guest.room.players[0].boardTiles).toHaveLength(21);
+    expect(guest.room.players[0]).toMatchObject({ wins: 1, streak: 1 });
+
+    expect(await guest.call('playAgain')).toEqual({ success: true });
+    await vi.waitFor(() => expect(host.room.gameState).toBe('waiting'));
+    expect(await host.call('startGame')).toEqual({ success: true });
+    await vi.waitFor(() => expect(guest.room.gameState).toBe('playing'));
+    expect(guest.room.round).toBe(2);
+    expect(guest.me.handSize).toBe(21);
+    await expectAllTilesAccountedFor(host.pin);
+    expect((await guest.call('playAgain')).success).toBe(false); // not mid-game
+
+    await winOnce();
+    expect(guest.room.players[0]).toMatchObject({ wins: 2, streak: 2 });
+  });
+
+  it('waits for players who are still looking at the boards', async () => {
+    const [host, guest] = await startGame();
+    await rig(host.pin, (room) => (room.bag = []));
+    await host.peel(rowOf(host.me.tiles));
+    await host.call('playAgain');
+    expect((await host.call('startGame')).success).toBe(false);
+    await guest.call('playAgain');
+    expect(await host.call('startGame')).toEqual({ success: true });
+  });
+});

@@ -27,6 +27,7 @@ function newRoom(pin) {
     winner: null,
     bag: [],
     nextTileId: 1,
+    round: 0,
     players: [],
   };
 }
@@ -40,6 +41,11 @@ function deal(room, player, count) {
 function finish(room, winner, reason) {
   room.gameState = 'finished';
   room.winner = { id: winner.id, name: winner.name, reason };
+  if (reason === 'forfeit') return; // nobody was beaten
+  for (const player of room.players) {
+    player.wins += player === winner ? 1 : 0;
+    player.streak = player === winner ? player.streak + 1 : 0;
+  }
 }
 
 // Players have a stable id. Their connection changes whenever they refresh, so
@@ -62,6 +68,8 @@ function addPlayer(room, rawName, conn) {
     tiles: [],
     boardTiles: [],
     boardSeq: 0,
+    wins: 0,
+    streak: 0,
   };
   room.players.push(player);
   room.hostId ??= player.id;
@@ -137,8 +145,27 @@ const actions = {
     }
     room.bag = createBag();
     room.gameState = 'playing';
+    room.round++;
     const count = startingTiles(room.players.length);
     room.players.forEach((other) => deal(room, other, count));
+    return OK;
+  },
+
+  // The first player to ask takes the room back to the lobby, with the same
+  // people and scores. Everyone else follows when they're done looking.
+  playAgain({ room, player }) {
+    if (room.gameState === 'playing') return fail('The game is still going');
+    if (room.gameState === 'finished') {
+      room.gameState = 'waiting';
+      room.winner = null;
+      room.bag = [];
+      for (const other of room.players) {
+        other.isReady = false;
+        other.tiles = [];
+        other.boardTiles = [];
+      }
+    }
+    player.isReady = true;
     return OK;
   },
 
@@ -187,28 +214,32 @@ const actions = {
   }),
 };
 
-// Opponents' letters and the bag's contents are never sent, only counts.
+// While a game is on, opponents' letters are never sent, only counts. Once it's
+// over everyone gets to see everyone's board. The bag is always secret.
 function roomView(room, viewer) {
   return {
     id: room.id,
     pin: room.pin,
     you: viewer.id,
+    round: room.round,
     gameState: room.gameState,
     winner: room.winner,
     remainingTiles: room.bag.length,
     players: room.players.map((player) => {
       const hand = handTiles(player);
-      const isViewer = player.id === viewer.id;
+      const isVisible = player.id === viewer.id || room.gameState === 'finished';
       return {
         id: player.id,
         name: player.name,
         isHost: player.id === room.hostId,
         isReady: player.isReady,
+        wins: player.wins,
+        streak: player.streak,
         isConnected: player.conn !== null,
         handSize: hand.length,
         boardSize: player.boardTiles.length,
-        tiles: isViewer ? hand : [],
-        boardTiles: isViewer ? player.boardTiles : [],
+        tiles: isVisible ? hand : [],
+        boardTiles: isVisible ? player.boardTiles : [],
       };
     }),
   };

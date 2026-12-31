@@ -7,10 +7,12 @@ export interface MultiplayerPlayer {
   name: string;
   isHost: boolean;
   isReady: boolean;
+  wins: number;
+  streak: number; // wins in a row
   isConnected: boolean;
   handSize: number;
   boardSize: number;
-  // Only filled in for the player receiving the update
+  // Only filled in for yourself, or for everyone once the game is over
   tiles: PlayerTile[];
   boardTiles: BoardTile[];
 }
@@ -20,6 +22,7 @@ export interface MultiplayerRoom {
   version: number; // increases with every change to the room
   pin: string;
   you: string; // the receiving player's id
+  round: number;
   gameState: 'waiting' | 'playing' | 'finished';
   winner: { id: string; name: string; reason: 'finished' | 'forfeit' } | null;
   remainingTiles: number;
