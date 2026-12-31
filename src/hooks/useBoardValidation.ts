@@ -8,6 +8,7 @@ import {
   extractWordsFromBoard,
   ExtractedWord,
   getIsolatedTiles,
+  isBoxed,
 } from '@/utils/wordExtraction';
 
 export type DictionaryStatus = 'loading' | 'ready' | 'error';
@@ -17,7 +18,8 @@ export interface BoardValidationResult {
   isValid: boolean;
   isConnected: boolean;
   validWords: ExtractedWord[];
-  invalidWords: ExtractedWord[];
+  invalidWords: ExtractedWord[]; // not in the dictionary, or a two-letter word outside a box
+  onlyNeedsBox: boolean; // every invalid word is real, just too short where it is
   isolatedTiles: BoardTile[];
   invalidTileIds: Set<string>;
 }
@@ -58,8 +60,10 @@ export function useBoardValidation(tiles: BoardTile[]): BoardValidationResult {
   return useMemo(() => {
     const words = extractWordsFromBoard(tiles);
     const isReady = dictionary === 'ready';
-    const validWords = isReady ? words.filter((w) => wordValidator.isValidWord(w.word)) : [];
-    const invalidWords = isReady ? words.filter((w) => !wordValidator.isValidWord(w.word)) : [];
+    const isReal = (w: ExtractedWord) => wordValidator.isValidWord(w.word);
+    const isAllowed = (w: ExtractedWord) => isReal(w) && (w.word.length > 2 || isBoxed(w, tiles));
+    const validWords = isReady ? words.filter(isAllowed) : [];
+    const invalidWords = isReady ? words.filter((w) => !isAllowed(w)) : [];
     const isolatedTiles = getIsolatedTiles(tiles);
     const isConnected = areAllTilesConnected(tiles);
 
@@ -74,6 +78,7 @@ export function useBoardValidation(tiles: BoardTile[]): BoardValidationResult {
       isConnected,
       validWords,
       invalidWords,
+      onlyNeedsBox: invalidWords.length > 0 && invalidWords.every(isReal),
       isolatedTiles,
       invalidTileIds: new Set([
         ...invalidWords.flatMap((word) => word.tiles.map((tile) => tile.tileId)),

@@ -8,11 +8,12 @@ interface BoardValidationProps {
 }
 
 function headline({ validation, tileCount }: BoardValidationProps): string {
-  const { dictionary, isValid, isConnected, invalidWords, isolatedTiles } = validation;
+  const { dictionary, isValid, isConnected, invalidWords, onlyNeedsBox, isolatedTiles } = validation;
   if (dictionary === 'loading') return 'Fetching the dictionary…';
   if (dictionary === 'error') return "Can't reach the dictionary. Trying again…";
   if (tileCount === 0) return 'Click a square, then type or click your tiles';
   if (isValid) return 'Looking good!';
+  if (onlyNeedsBox) return 'Two-letter words only count in a box';
   if (invalidWords.length > 0) return invalidWords.length === 1 ? "That's not a word" : 'Some of these aren’t words';
   if (isolatedTiles.length > 0) return 'A tile is all on its own';
   if (!isConnected) return 'Join your words together';

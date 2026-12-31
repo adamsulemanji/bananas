@@ -139,6 +139,20 @@ export function extractWordsFromBoard(tiles: BoardTile[]): ExtractedWord[] {
   return words;
 }
 
+// House rule: a two-letter word only counts in a box, meaning both its letters
+// belong to a filled 2x2 square. Keep in sync with isBoxed in server/rules.js.
+export function isBoxed(word: ExtractedWord, tiles: BoardTile[]): boolean {
+  const filled = new Set(tiles.map((tile) => tile.position));
+  const [across, down] = word.direction === 'horizontal' ? [0, 1] : [1, 0];
+  return [-1, 1].some((side) =>
+    word.tiles.every(({ position }) => {
+      const row = getCellCoordinates(position)[0] + down * side;
+      const col = getCellCoordinates(position)[1] + across * side;
+      return col >= 0 && col < GRID_SIZE && row >= 0 && filled.has(getCellId(row, col));
+    })
+  );
+}
+
 // Check if all tiles form valid connected words
 export function areAllTilesConnected(tiles: BoardTile[]): boolean {
   if (tiles.length === 0) return true;

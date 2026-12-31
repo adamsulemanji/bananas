@@ -169,6 +169,7 @@ export default function MultiplayerLobby() {
         <ul className="space-y-1.5 list-disc pl-5">
           <li>Everyone gets {startingTiles} tiles. Build your own crossword with all of them.</li>
           <li>Use your last tile and everyone, you included, draws another. That’s a peel.</li>
+          <li>Two-letter words only count in a box: a filled square of four tiles.</li>
           <li>Stuck with a Q? Dump it in the pouch and take three tiles instead.</li>
           <li>When there aren’t enough tiles to go around, the first to finish wins.</li>
         </ul>

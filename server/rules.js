@@ -55,6 +55,21 @@ function sanitizeBoard(ownedTiles, boardTiles) {
   return board;
 }
 
+// House rule: a two-letter word only counts in a box, meaning both its letters
+// belong to a filled 2x2 square. `step` is 1 for across, GRID_SIZE for down.
+// Keep in sync with isBoxed in src/utils/wordExtraction.ts.
+function isBoxed(grid, start, step) {
+  const has = (row, col) =>
+    row >= 0 && row < GRID_SIZE && col >= 0 && col < GRID_SIZE && grid.has(row * GRID_SIZE + col);
+  const row = Math.floor(start / GRID_SIZE);
+  const col = start % GRID_SIZE;
+  return [-1, 1].some((side) =>
+    step === 1
+      ? has(row + side, col) && has(row + side, col + 1)
+      : has(row, col + side) && has(row + 1, col + side)
+  );
+}
+
 // A finished board is one connected crossword of real words.
 function isBoardComplete(board, isWord) {
   if (board.length < 2) return false;
@@ -82,14 +97,20 @@ function isBoardComplete(board, isWord) {
   if (seen.size !== grid.size) return false;
 
   for (let line = 0; line < GRID_SIZE; line++) {
-    let across = '';
-    let down = '';
-    for (let i = 0; i < GRID_SIZE; i++) {
-      across += grid.get(line * GRID_SIZE + i) ?? ' ';
-      down += grid.get(i * GRID_SIZE + line) ?? ' ';
+    for (const [first, step] of [[line * GRID_SIZE, 1], [line, GRID_SIZE]]) {
+      let word = '';
+      // One past the end, so a word touching the edge is checked too
+      for (let i = 0; i <= GRID_SIZE; i++) {
+        const letter = i < GRID_SIZE ? grid.get(first + i * step) : undefined;
+        if (letter) {
+          word += letter;
+          continue;
+        }
+        if (word.length > 1 && !isWord(word)) return false;
+        if (word.length === 2 && !isBoxed(grid, first + (i - 2) * step, step)) return false;
+        word = '';
+      }
     }
-    const words = `${across} ${down}`.split(' ').filter((word) => word.length > 1);
-    if (!words.every(isWord)) return false;
   }
   return true;
 }
