@@ -49,7 +49,7 @@ export class BananasStack extends cdk.Stack {
       architecture: lambda.Architecture.ARM_64,
       handler: 'server/lambda.handler',
       code: lambda.Code.fromAsset(stageServerCode()),
-      memorySize: 512,
+      memorySize: 1024, // more memory also means more CPU, so quicker replies
       timeout: cdk.Duration.seconds(15),
       environment: { TABLE_NAME: table.tableName },
       logGroup: new logs.LogGroup(this, 'GameServerLogs', {
@@ -145,13 +145,20 @@ function handler(event) {
       prune: false,
     });
     const pages = new s3deploy.BucketDeployment(this, 'Pages', {
-      sources: [s3deploy.Source.asset(SITE, { exclude: ['_next/static/**'] })],
+      sources: [s3deploy.Source.asset(SITE, { exclude: ['_next/static/**', 'words.txt', '**/.DS_Store', '.DS_Store'] })],
       destinationBucket: bucket,
       cacheControl: [s3deploy.CacheControl.fromString('public, max-age=0, must-revalidate')],
       prune: false,
       distribution,
     });
     pages.node.addDependency(hashedFiles);
+    // The dictionary is most of the download and hardly ever changes.
+    new s3deploy.BucketDeployment(this, 'Dictionary', {
+      sources: [s3deploy.Source.asset(SITE, { exclude: ['.DS_Store', '**', '!words.txt'] })],
+      destinationBucket: bucket,
+      cacheControl: [s3deploy.CacheControl.fromString('public, max-age=604800')],
+      prune: false,
+    });
 
     const target = route53.RecordTarget.fromAlias(new route53targets.CloudFrontTarget(distribution));
     new route53.ARecord(this, 'ARecord', { zone, recordName: SUBDOMAIN, target });
