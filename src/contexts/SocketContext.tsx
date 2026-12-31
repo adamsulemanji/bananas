@@ -20,13 +20,14 @@ interface SocketContextType {
   status: ConnectionStatus;
   currentRoom: MultiplayerRoom | null;
   // The latest thing worth telling the player, such as someone calling peel.
-  notice: { text: string } | null;
+  notice: { text: string; isPeel?: boolean } | null;
 
   createRoom: (playerName: string) => Promise<SeatReply>;
   joinRoom: (pin: string, playerName: string) => Promise<SeatReply>;
   leaveRoom: () => void;
   toggleReady: () => void;
   startGame: () => Promise<ServerReply>;
+  playAgain: () => Promise<ServerReply>;
   kickPlayer: (playerId: string) => Promise<ServerReply>;
   callPeel: (boardTiles: BoardTile[]) => Promise<ServerReply>;
   dumpTile: (tileId: string) => Promise<ServerReply>;
@@ -63,7 +64,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const boardSeq = useRef(0);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [currentRoom, setCurrentRoom] = useState<MultiplayerRoom | null>(null);
-  const [notice, setNotice] = useState<{ text: string } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; isPeel?: boolean } | null>(null);
 
   const giveUpSeat = useCallback((text?: string) => {
     sessionStorage.removeItem(SEAT_KEY);
@@ -101,7 +102,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           break;
         }
         case 'peelCalled':
-          setNotice({ text: `${callerName} called PEEL! Everyone draws a tile.` });
+          setNotice({ text: `${callerName} called PEEL! Everyone draws a tile.`, isPeel: true });
           break;
         case 'playerDumped':
           setNotice({ text: `${playerName} dumped a tile.` });
@@ -189,6 +190,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       },
       toggleReady: () => void request('toggleReady'),
       startGame: () => request('startGame'),
+      playAgain: () => request('playAgain'),
       kickPlayer: (playerId: string) => request('kickPlayer', playerId),
       callPeel: (boardTiles: BoardTile[]) => request('peel', boardTiles, nextSeq()),
       dumpTile: (tileId: string) => request('dump', tileId),

@@ -2,8 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import ShareButton from '@/app/components/ShareButton';
 import TileWord from '@/app/components/TileWord';
 import { useSocket } from '@/contexts/SocketContext';
+import { wordValidator } from '@/utils/wordValidator';
+
+const describeWins = ({ wins, streak }: { wins: number; streak: number }) =>
+  `${wins} ${wins === 1 ? 'win' : 'wins'}${streak > 1 ? `, ${streak} in a row!` : ''}`;
 
 export default function MultiplayerLobby() {
   const router = useRouter();
@@ -21,6 +26,9 @@ export default function MultiplayerLobby() {
       router.replace(`/multiplayer/game?pin=${currentRoom.pin}`);
     }
   }, [status, currentRoom, router]);
+
+  // Have the dictionary ready before the tiles are dealt.
+  useEffect(() => void wordValidator.load().catch(() => {}), []);
 
   const handleStartGame = async () => {
     setIsStarting(true);
@@ -79,9 +87,17 @@ export default function MultiplayerLobby() {
     <main className="pouch px-5 py-10">
       <div className="max-w-lg mx-auto">
         <p className="text-lg mb-2">Get your friends to join with this code:</p>
-        <h1 className="mb-8">
+        <h1 className="mb-5">
           <TileWord word={pin} size={72} />
         </h1>
+        <div className="mb-8">
+          <ShareButton
+            label="Send an invite"
+            text="Come play Bananagrams with me!"
+            path={`/?join=${pin}`}
+            className={players.length < 2 ? 'btn-go' : 'btn-plain'}
+          />
+        </div>
 
         <ul className="note divide-y-2 divide-[var(--mat-line)] mb-6 px-5">
           {players.map((player) => (
@@ -89,6 +105,11 @@ export default function MultiplayerLobby() {
               <span className="font-display text-xl truncate">
                 {player.name}
                 {player.id === you && ' (you)'}
+                {player.wins > 0 && (
+                  <span className="font-[family-name:var(--font-nunito)] font-bold text-sm ml-2">
+                    {describeWins(player)}
+                  </span>
+                )}
               </span>
               <span className="flex items-center gap-3 shrink-0 text-sm font-bold">
                 {!player.isConnected ? (

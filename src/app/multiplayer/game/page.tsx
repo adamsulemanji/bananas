@@ -5,14 +5,16 @@ import { useRouter } from 'next/navigation';
 import { DndContext } from '@dnd-kit/core';
 import BoardValidation from '@/app/components/BoardValidation';
 import GameBoard from '@/app/components/GameBoard';
+import GameResults from '@/app/components/GameResults';
+import PeelShout from '@/app/components/PeelShout';
 import SelectionHint from '@/app/components/SelectionHint';
 import TileDragOverlay from '@/app/components/TileDragOverlay';
 import TilePalette from '@/app/components/TilePalette';
-import TileWord from '@/app/components/TileWord';
 import { useSocket } from '@/contexts/SocketContext';
 import { useBoardValidation } from '@/hooks/useBoardValidation';
 import { useMultiplayerGameState } from '@/hooks/useMultiplayerGameState';
 import { useTileTable } from '@/hooks/useTileTable';
+import { MultiplayerRoom } from '@/types/multiplayer';
 import { REFILL_AMOUNT } from '@/utils/config';
 
 export default function MultiplayerGamePage() {
@@ -22,12 +24,16 @@ export default function MultiplayerGamePage() {
     status: connection,
     notice,
     callPeel,
+    playAgain,
     dumpTile,
     leaveRoom,
   } = useSocket();
   const isConnected = connection === 'connected';
-  const { isLoaded, tiles, playerHand, drop, transpose } = useMultiplayerGameState();
+  const { isLoaded, gameKey, tiles, playerHand, update } = useMultiplayerGameState();
   const [error, setError] = useState<string | null>(null);
+  // Kept as it was at the end, so you can go on looking at the boards after
+  // someone leaves or takes the room back to the lobby.
+  const [finished, setFinished] = useState<MultiplayerRoom | null>(null);
 
   const validation = useBoardValidation(tiles);
   const dump = useCallback(
@@ -37,20 +43,24 @@ export default function MultiplayerGamePage() {
     },
     [dumpTile]
   );
+  const canDump = isConnected && (currentRoom?.remainingTiles ?? 0) >= REFILL_AMOUNT;
   const table = useTileTable({
     tiles,
     playerHand,
-    onDrop: drop,
-    onTranspose: transpose,
+    gameKey,
+    update,
     onDump: dump,
+    canDump,
   });
 
   useEffect(() => {
     if (connection === 'idle') router.replace('/');
-    else if (currentRoom?.gameState === 'waiting') {
+    else if (currentRoom?.gameState === 'finished') setFinished((prev) => prev ?? currentRoom);
+    else if (currentRoom?.gameState === 'playing') setFinished(null);
+    else if (currentRoom && !finished) {
       router.replace(`/multiplayer/lobby?pin=${currentRoom.pin}`);
     }
-  }, [connection, currentRoom, router]);
+  }, [connection, currentRoom, finished, router]);
 
   // Peel as soon as the last tile lands on a valid board. This runs once per
   // finished board, and sends that board along so the server always judges the
@@ -79,6 +89,23 @@ export default function MultiplayerGamePage() {
     router.push('/');
   };
 
+  if (currentRoom && currentRoom.gameState !== 'playing' && (finished || currentRoom.winner)) {
+    return (
+      <GameResults
+        room={finished ?? currentRoom}
+        isRematchOn={currentRoom.gameState === 'waiting'}
+        isAlone={currentRoom.players.length < 2}
+        error={error}
+        onLeave={leave}
+        onPlayAgain={async () => {
+          const reply = await playAgain();
+          if (reply.success) router.replace(`/multiplayer/lobby?pin=${currentRoom.pin}`);
+          else setError(reply.error ?? 'Could not start a rematch');
+        }}
+      />
+    );
+  }
+
   if (!currentRoom || !isLoaded) {
     return (
       <main className="table-top flex items-center justify-center">
@@ -87,36 +114,7 @@ export default function MultiplayerGamePage() {
     );
   }
 
-  const { winner, players, remainingTiles, you } = currentRoom;
-
-  if (winner) {
-    const won = winner.id === you;
-    return (
-      <main className="pouch p-6 flex items-center justify-center">
-        <div className="pop-in text-center max-w-md">
-          <h1 className="mb-4">
-            {won ? (
-              <span className="flex justify-center">
-                <TileWord word="BANANAS!" size={42} />
-              </span>
-            ) : (
-              <span className="font-display text-5xl">{winner.name} got it!</span>
-            )}
-          </h1>
-          <p className="text-lg mb-8">
-            {winner.reason === 'forfeit'
-              ? 'Everyone else left, so this one goes to you.'
-              : won
-                ? 'You finished first. Nicely done.'
-                : 'So close. Same again?'}
-          </p>
-          <button onClick={leave} className="btn btn-go">
-            Back home
-          </button>
-        </div>
-      </main>
-    );
-  }
+  const { players, remainingTiles, you } = currentRoom;
 
   const isLastRound = remainingTiles < players.length;
   const isStuck =
@@ -159,9 +157,9 @@ export default function MultiplayerGamePage() {
           <div className="flex flex-col lg:flex-row gap-4">
             <div className="flex-1 min-w-0">
               <TilePalette
-                playerHand={playerHand}
+                {...table.handProps}
                 remainingTiles={remainingTiles}
-                canDump={isConnected && remainingTiles >= REFILL_AMOUNT}
+                canDump={canDump}
               />
               <GameBoard {...table.boardProps} invalidTileIds={validation.invalidTileIds} />
               <SelectionHint count={table.selectedIds.length} />
@@ -198,6 +196,7 @@ export default function MultiplayerGamePage() {
           </div>
           <TileDragOverlay {...table.overlayProps} />
         </DndContext>
+        {notice?.isPeel && <PeelShout key={notice.text + remainingTiles} />}
       </div>
     </main>
   );

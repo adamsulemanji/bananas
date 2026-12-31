@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   generateGameId,
+  getGameSession,
   generatePin,
   saveGameSession,
   getGameSessionByPin,
@@ -13,6 +14,8 @@ import {
 import GameManagement from './components/GameManagement';
 import TileWord from './components/TileWord';
 import { useSocket } from '@/contexts/SocketContext';
+import { dailyGameId, todayKey } from '@/utils/daily';
+import { formatTime } from '@/utils/share';
 
 export default function LandingPage() {
   const router = useRouter();
@@ -29,11 +32,26 @@ export default function LandingPage() {
   const [multiplayerError, setMultiplayerError] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const { createRoom, joinRoom, leaveRoom, currentRoom, notice } = useSocket();
+  const { createRoom, joinRoom, leaveRoom, currentRoom, notice, status } = useSocket();
+  const [dailyTime, setDailyTime] = useState<number | null>(null);
 
   useEffect(() => {
     setRecentGames(getRecentSessions(3));
+    setDailyTime(getGameSession(dailyGameId(todayKey()))?.completionTime ?? null);
   }, []);
+
+  // Invite links look like /?join=1234. Anyone already in a room is offered
+  // their seat back instead.
+  useEffect(() => {
+    const pin = new URLSearchParams(window.location.search).get('join');
+    if (!pin || status === 'connecting') return;
+    window.history.replaceState(null, '', '/');
+    if (status === 'idle') {
+      setJoinPin(pin.replace(/\D/g, '').slice(0, 4));
+      setMultiplayerMode('join');
+      setShowMultiplayerModal(true);
+    }
+  }, [status]);
 
   const handleStartNewGame = async () => {
     setIsCreatingGame(true);
@@ -146,6 +164,20 @@ export default function LandingPage() {
           </button>
           <button onClick={handleStartNewGame} disabled={isCreatingGame} className="btn btn-plain">
             Play solo
+          </button>
+        </div>
+
+        <div className="note p-4 mb-12 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-2xl">Today&rsquo;s puzzle</h2>
+            <p>
+              {dailyTime === null
+                ? 'The same 21 tiles for everyone. How fast are you?'
+                : `You got it in ${formatTime(dailyTime)}. New one tomorrow!`}
+            </p>
+          </div>
+          <button onClick={() => router.push('/game?id=daily')} className="btn btn-go">
+            {dailyTime === null ? 'Play' : 'See it'}
           </button>
         </div>
 
