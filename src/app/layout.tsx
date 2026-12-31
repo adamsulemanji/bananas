@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Lilita_One, Nunito } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -14,10 +14,19 @@ const nunito = Nunito({
   subsets: ["latin"],
 });
 
+const title = "Bananagrams";
+const description = "Race your friends to use every letter. Play free in your browser.";
+
+// The icons and preview image are picked up from the files next to this one.
 export const metadata: Metadata = {
-  title: "Bananagrams",
-  description: "The word tile game, solo or with friends.",
+  metadataBase: new URL("https://bananas.adamsulemanji.com"),
+  title,
+  description,
+  openGraph: { title, description, siteName: title, type: "website" },
+  twitter: { card: "summary_large_image", title, description },
 };
+
+export const viewport: Viewport = { themeColor: "#ffd12e" };
 
 export default function RootLayout({
   children,
