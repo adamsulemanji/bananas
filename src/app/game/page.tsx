@@ -119,9 +119,9 @@ function SoloGame() {
   }
 
   return (
-    <main className="table-top p-3 sm:p-5">
-      <div className="w-full max-w-7xl mx-auto">
-        <div className="flex justify-between items-center gap-4 mb-3 font-bold text-[#fff3d1]">
+    <main className="table-top table-page p-3 sm:p-5">
+      <div className="table-frame w-full max-w-7xl mx-auto">
+        <div className="table-bar flex justify-between items-center gap-4 mb-3 font-bold text-[#fff3d1]">
           <button onClick={() => router.push('/')} className="btn-quiet">
             Home
           </button>
@@ -147,8 +147,8 @@ function SoloGame() {
         </div>
 
         <DndContext {...table.dndProps}>
-          <div className="flex flex-col lg:flex-row gap-4">
-            <div className="flex-1 min-w-0">
+          <div className="table-layout flex flex-col lg:flex-row gap-4">
+            <div className="table-main flex-1 min-w-0">
               <TilePalette
                 {...table.handProps}
                 remainingTiles={remaining}
@@ -158,7 +158,7 @@ function SoloGame() {
               <GameBoard {...table.boardProps} invalidTileIds={validation.invalidTileIds} />
               <SelectionHint count={table.selectedIds.length} />
             </div>
-            <aside className="w-full lg:w-64 space-y-3 lg:sticky lg:top-2 lg:self-start">
+            <aside className="table-side w-full lg:w-64 space-y-3 lg:sticky lg:top-2 lg:self-start">
               <BoardValidation validation={validation} tileCount={tiles.length} />
             </aside>
           </div>

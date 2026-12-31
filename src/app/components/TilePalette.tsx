@@ -44,7 +44,7 @@ export default function TilePalette({
   const handTiles = useMemo(
     () =>
       playerHand.map((tile) => (
-        <div key={tile.id} className="w-10 h-10" style={{ rotate: `${tilt(tile.id)}deg` }}>
+        <div key={tile.id} className="w-(--hand-tile) h-(--hand-tile)" style={{ rotate: `${tilt(tile.id)}deg` }}>
           <div className="tile-pop w-full h-full">
             <GridTile
               id={tile.id}
@@ -59,16 +59,17 @@ export default function TilePalette({
   );
 
   return (
-    <div className="flex gap-3 mb-4 sticky top-2 z-20">
+    <div className="table-hand flex gap-3 mb-4 sticky top-2 z-20">
       <div
         data-drop="tile-palette"
+        data-crowd={playerHand.length > 24 ? 'many' : playerHand.length > 14 ? 'some' : 'few'}
         onClick={() => onTapTarget('tile-palette')}
         className="rack flex-1 min-w-0 px-4 pt-2 pb-2"
         style={{
           outline: overTarget === 'tile-palette' ? '3px solid var(--banana)' : undefined,
         }}
       >
-        <div className="flex flex-wrap justify-between items-baseline gap-x-3 mb-1.5">
+        <div className="flex phone:hidden flex-wrap justify-between items-baseline gap-x-3 mb-1.5">
           <span className="font-display text-lg">Your tiles</span>
           <span className="text-sm font-bold" role="status">
             {message ??
@@ -77,7 +78,7 @@ export default function TilePalette({
                 : `${playerHand.length} to go`)}
           </span>
         </div>
-        <div className="flex flex-wrap gap-1.5 min-h-10">
+        <div className="flex flex-wrap gap-1.5 phone:gap-[5px] phone:justify-center min-h-10">
           {handTiles}
           {playerHand.length === 0 && (
             <p className="self-center text-sm font-bold">
@@ -86,7 +87,7 @@ export default function TilePalette({
           )}
         </div>
         <div
-          className="flex flex-wrap gap-x-4 mt-2 text-sm"
+          className="flex flex-wrap gap-x-4 mt-2 phone:mt-0.5 text-sm phone:[&>button]:py-2.5"
           onClick={(event) => event.stopPropagation()}
         >
           <button onClick={onShuffle} className="btn-quiet">
@@ -99,6 +100,9 @@ export default function TilePalette({
             Undo
           </button>
           <MuteButton />
+          <span className="hidden phone:block ml-auto self-center text-xs font-bold">
+            {message ?? (hasPouch ? `${remainingTiles} left` : `${playerHand.length} to go`)}
+          </span>
         </div>
       </div>
       {hasPouch && (

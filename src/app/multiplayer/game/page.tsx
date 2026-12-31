@@ -129,12 +129,12 @@ export default function MultiplayerGamePage() {
   const isWarning = !isConnected || error !== null;
 
   return (
-    <main className="table-top p-3 sm:p-5">
-      <div className="w-full max-w-7xl mx-auto">
-        <div className="flex items-center gap-4 mb-3">
+    <main className="table-top table-page p-3 sm:p-5">
+      <div className="table-frame w-full max-w-7xl mx-auto">
+        <div className="table-bar flex items-center gap-4 mb-3">
           <p
             role="status"
-            className="font-display flex-1 text-xl leading-tight"
+            className="font-display flex-1 text-xl phone:text-base leading-tight"
             style={
               isWarning
                 ? { background: 'var(--tomato)', color: '#fff', borderRadius: 10, padding: '6px 12px' }
@@ -154,8 +154,8 @@ export default function MultiplayerGamePage() {
         </div>
 
         <DndContext {...table.dndProps}>
-          <div className="flex flex-col lg:flex-row gap-4">
-            <div className="flex-1 min-w-0">
+          <div className="table-layout flex flex-col lg:flex-row gap-4">
+            <div className="table-main flex-1 min-w-0">
               <TilePalette
                 {...table.handProps}
                 remainingTiles={remainingTiles}
@@ -165,8 +165,8 @@ export default function MultiplayerGamePage() {
               <SelectionHint count={table.selectedIds.length} />
             </div>
 
-            <aside className="w-full lg:w-64 space-y-3 lg:sticky lg:top-2 lg:self-start">
-              <ul className="note p-4 space-y-3">
+            <aside className="table-side w-full lg:w-64 space-y-3 lg:sticky lg:top-2 lg:self-start">
+              <ul className="table-players note p-4 space-y-3">
                 {players.map((player) => {
                   const isYou = player.id === you;
                   const hand = isYou ? playerHand.length : player.handSize;

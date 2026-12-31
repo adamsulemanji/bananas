@@ -13,7 +13,7 @@ export default function TrashArea({ canDump, isOver, onTap }: TrashAreaProps) {
     <div
       data-drop="trash"
       onClick={onTap}
-      className="w-24 sm:w-36 shrink-0 flex flex-col items-center justify-center text-center p-2"
+      className="pouch-drop w-24 sm:w-36 shrink-0 flex flex-col items-center justify-center text-center p-2"
       style={{
         background: isOpen ? 'var(--banana-lite)' : 'var(--banana)',
         borderRadius: '14px 14px 34px 34px',

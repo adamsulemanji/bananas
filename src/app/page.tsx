@@ -117,15 +117,15 @@ export default function LandingPage() {
   };
 
   return (
-    <main className="pouch px-5 py-12 sm:py-20">
+    <main className="pouch px-5 py-8 sm:py-20">
       <div className="max-w-xl mx-auto">
         <h1 aria-label="Bananagrams" className="space-y-2 mb-6">
           <TileWord word="BANANA" size={56} />
-          <span className="block pl-10 sm:pl-24">
+          <span className="block pl-[8vw] sm:pl-24">
             <TileWord word="GRAMS" size={56} />
           </span>
         </h1>
-        <p className="text-xl mb-8">
+        <p className="text-lg sm:text-xl mb-6 sm:mb-8">
           Grab your tiles, build a crossword, and use up every letter before your friends do.
         </p>
 
@@ -155,8 +155,8 @@ export default function LandingPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-3 mb-12">
-          <button onClick={() => openModal('create')} className="btn btn-go">
+        <div className="grid grid-cols-2 sm:flex gap-3 mb-8 sm:mb-12">
+          <button onClick={() => openModal('create')} className="btn btn-go phone:col-span-2">
             Start a room
           </button>
           <button onClick={() => openModal('join')} className="btn btn-plain">
@@ -167,7 +167,7 @@ export default function LandingPage() {
           </button>
         </div>
 
-        <div className="note p-4 mb-12 flex flex-wrap items-center justify-between gap-3">
+        <div className="note p-4 mb-8 sm:mb-12 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl">Today&rsquo;s puzzle</h2>
             <p>
@@ -176,7 +176,7 @@ export default function LandingPage() {
                 : `You got it in ${formatTime(dailyTime)}. New one tomorrow!`}
             </p>
           </div>
-          <button onClick={() => router.push('/game?id=daily')} className="btn btn-go">
+          <button onClick={() => router.push('/game?id=daily')} className="btn btn-go shrink-0">
             {dailyTime === null ? 'Play' : 'See it'}
           </button>
         </div>
@@ -237,7 +237,7 @@ export default function LandingPage() {
 
       {showMultiplayerModal && (
         <div
-          className="fixed inset-0 flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 flex items-start pt-[12vh] sm:items-center sm:pt-4 justify-center p-4 z-50 overflow-y-auto"
           style={{ background: 'rgba(61,36,18,0.6)' }}
           onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
