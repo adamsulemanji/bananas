@@ -142,9 +142,88 @@ button {
   animation: pop-in 0.18s ease-out;
 }
 
+/* Letters scale with whatever size the tile is */
+.tile { container-type: inline-size; }
+.tile-letter { font-size: 58cqw; }
+
 /* ─── Board ─── */
-.grid-cols-25 {
-  grid-template-columns: repeat(25, minmax(0, 1fr));
+.board-grid {
+  background-image:
+    linear-gradient(var(--mat-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
+  background-size: calc(100% / 25) calc(100% / 25);
+}
+
+.board-selection {
+  position: absolute;
+  border: 2.5px dashed var(--ink);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.board-cursor {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--leaf);
+  border-radius: 6px;
+  background: rgba(255, 209, 46, 0.3);
+  color: var(--leaf);
+  font-weight: 900;
+  pointer-events: none;
+}
+
+/* ─── Celebrations ─── */
+@keyframes confetti-fall {
+  from { transform: translateY(-10vh) rotateX(0) rotateY(0); }
+  to   { transform: translateY(110vh) rotateX(720deg) rotateY(540deg); }
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti span {
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  transform: translateY(-10vh);
+  animation: confetti-fall 3s linear 2 both;
+}
+
+@keyframes shout {
+  0%   { transform: scale(0.3) rotate(-14deg); opacity: 0; }
+  18%  { transform: scale(1.15) rotate(-5deg); opacity: 1; }
+  30%  { transform: scale(1) rotate(-6deg); }
+  80%  { transform: scale(1) rotate(-6deg); opacity: 1; }
+  100% { transform: scale(1.1) rotate(-4deg); opacity: 0; }
+}
+
+.shout {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: shout 1.4s ease-out both;
+}
+
+.shout span {
+  padding: 0.1em 0.4em 0.2em;
+  border-radius: 0.25em;
+  background: var(--banana);
+  box-shadow: 0 0.08em 0 var(--banana-edge), 0 0.2em 0.3em rgba(61, 36, 18, 0.4);
+  font-family: var(--font-lilita), sans-serif;
+  font-size: clamp(4rem, 16vw, 9rem);
+  line-height: 1;
 }
 
 /* ─── Buttons ─── they squash down onto their edge when pressed */
@@ -161,6 +240,11 @@ button {
   line-height: 1.3;
   box-shadow: 0 4px 0 var(--edge);
   transition: transform 0.08s, box-shadow 0.08s, filter 0.15s;
+}
+
+.btn-small {
+  min-width: 2.6rem;
+  padding: 0.3rem 0.8rem;
 }
 
 .btn:hover:not(:disabled) { filter: brightness(1.06); }
@@ -216,4 +300,6 @@ button {
     animation: none !important;
     transition: none !important;
   }
+  .confetti,
+  .shout { display: none; }
 }
