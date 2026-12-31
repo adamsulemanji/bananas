@@ -1,12 +1,12 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import GridTile from './GridTile';
 import { useBoardZoom } from '@/hooks/useBoardZoom';
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection';
 import type { Cursor } from '@/hooks/useTileTable';
 import { BoardTile } from '@/utils/gameUtils';
-import { getCellCoordinates, getCellIdFromCoordinates, GRID_SIZE } from '@/utils/gridUtils';
+import { cellAt, getCellCoordinates, GRID_SIZE, growArea, OPENING_AREA } from '@/utils/gridUtils';
 
 interface GameBoardProps {
   tiles: BoardTile[];
@@ -25,16 +25,6 @@ interface GameBoardProps {
 
 const HOLD_MS = 400;
 
-// Everything is placed in percentages, so it keeps its place at any zoom.
-const percent = (cells: number) => `${(cells / GRID_SIZE) * 100}%`;
-const area = (row: number, col: number, rows = 1, cols = 1) => ({
-  top: percent(row),
-  left: percent(col),
-  width: percent(cols),
-  height: percent(rows),
-});
-const cellArea = (cellId: string) => area(...getCellCoordinates(cellId));
-
 export default function GameBoard({
   tiles,
   selectedIds,
@@ -51,8 +41,31 @@ export default function GameBoard({
 }: GameBoardProps) {
   const viewRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const { zoom, zoomBy, canZoomIn, canZoomOut } = useBoardZoom(viewRef);
-  const { marquee, startMarquee } = useMarqueeSelection({ gridRef, tiles, onSelect });
+
+  // The board grows as the words near an edge. It never shrinks under you, only
+  // going back to its opening size once it's cleared.
+  const [shown, setShown] = useState(OPENING_AREA);
+  const area = growArea(
+    tiles.length === 0 && !cursor ? OPENING_AREA : shown,
+    tiles.map((tile) => tile.position),
+    cursor?.cellId
+  );
+  if (area !== shown) setShown(area);
+
+  const { zoom, zoomBy, canZoomIn, canZoomOut } = useBoardZoom(viewRef, area);
+  const { marquee, startMarquee } = useMarqueeSelection({ gridRef, area, tiles, onSelect });
+
+  // Everything is placed in percentages, so it keeps its place at any zoom.
+  const box = useCallback(
+    (row: number, col: number, rows = 1, cols = 1) => ({
+      top: `${((row - area.top) / area.rows) * 100}%`,
+      left: `${((col - area.left) / area.cols) * 100}%`,
+      width: `${(cols / area.cols) * 100}%`,
+      height: `${(rows / area.rows) * 100}%`,
+    }),
+    [area]
+  );
+  const cellBox = useCallback((cellId: string) => box(...getCellCoordinates(cellId)), [box]);
 
   // Where the board scrolls inside its frame (phones), open on the words, or on
   // the middle so there's room to build in every direction.
@@ -61,17 +74,23 @@ export default function GameBoard({
     const view = viewRef.current;
     const grid = gridRef.current;
     if (opened.current || !view || !grid) return;
-    if (grid.offsetWidth <= view.clientWidth || zoom === 1) return;
+    if (grid.offsetWidth <= view.clientWidth ) return;
     opened.current = true;
     const coords = tiles.map((tile) => getCellCoordinates(tile.position));
     const middle = (values: number[]) =>
       values.length ? (Math.min(...values) + Math.max(...values) + 1) / 2 : GRID_SIZE / 2;
-    const cell = grid.offsetWidth / GRID_SIZE;
+    const cell = grid.offsetWidth / area.cols;
     view.scrollTo(
-      middle(coords.map(([, col]) => col)) * cell - view.clientWidth / 2,
-      middle(coords.map(([row]) => row)) * cell - view.clientHeight / 2
+      (middle(coords.map(([, col]) => col)) - area.left) * cell - view.clientWidth / 2,
+      (middle(coords.map(([row]) => row)) - area.top) * cell - view.clientHeight / 2
     );
-  }, [zoom, tiles]);
+  }, [zoom, tiles, area]);
+
+  // Typing can run past what's on screen, so follow it.
+  const cursorRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    cursorRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [cursor?.cellId]);
 
   // Pressing and holding a tile picks up its whole word. The tap that comes
   // when the finger lifts is swallowed, or it would let go again.
@@ -114,7 +133,7 @@ export default function GameBoard({
         data-cell={tile.position}
         data-tile-id={tile.id}
         className="absolute p-px"
-        style={cellArea(tile.position)}
+        style={cellBox(tile.position)}
       >
         <GridTile
           id={tile.id}
@@ -126,7 +145,7 @@ export default function GameBoard({
         />
       </div>
     ));
-  }, [tiles, selectedIds, heldId, invalidTileIds, activeId, onTapTile]);
+  }, [tiles, selectedIds, heldId, invalidTileIds, activeId, onTapTile, cellBox]);
 
   const outline = useMemo(() => {
     const coords = tiles
@@ -137,16 +156,8 @@ export default function GameBoard({
     const cols = coords.map(([, col]) => col);
     const top = Math.min(...rows);
     const left = Math.min(...cols);
-    return area(top, left, Math.max(...rows) - top + 1, Math.max(...cols) - left + 1);
-  }, [tiles, selectedIds]);
-
-  const handleClick = (event: React.MouseEvent) => {
-    const rect = gridRef.current!.getBoundingClientRect();
-    const cell = rect.width / GRID_SIZE;
-    const row = Math.floor((event.clientY - rect.top) / cell);
-    const col = Math.floor((event.clientX - rect.left) / cell);
-    onTapCell(getCellIdFromCoordinates(Math.min(row, GRID_SIZE - 1), Math.min(col, GRID_SIZE - 1)));
-  };
+    return box(top, left, Math.max(...rows) - top + 1, Math.max(...cols) - left + 1);
+  }, [tiles, selectedIds, box]);
 
   // A click also fires at the end of a box selection; that isn't a tap.
   const pressedAt = useRef({ x: 0, y: 0 });
@@ -163,28 +174,44 @@ export default function GameBoard({
           style={{ touchAction: 'pan-x pan-y' }}
           {...holdHandlers}
         >
-          <div style={{ width: `${zoom * 100}%` }}>
+          <div style={{ width: `${((zoom * area.cols) / GRID_SIZE) * 100}%` }}>
             <div
               ref={gridRef}
               data-grid="true"
-              className="board-grid relative aspect-square select-none"
+              data-top={area.top}
+              data-left={area.left}
+              data-rows={area.rows}
+              data-cols={area.cols}
+              className="board-grid relative select-none"
+              style={
+                {
+                  aspectRatio: `${area.cols} / ${area.rows}`,
+                  '--rows': area.rows,
+                  '--cols': area.cols,
+                } as React.CSSProperties
+              }
               onPointerDown={(event) => {
                 pressedAt.current = { x: event.clientX, y: event.clientY };
                 startMarquee(event);
               }}
               onClick={(event) => {
-                if (isTap(event)) handleClick(event);
+                if (isTap(event)) onTapCell(cellAt(gridRef.current!, event.clientX, event.clientY));
               }}
             >
               {overTarget?.startsWith('cell-') && (
                 <div
                   className="absolute bg-[var(--banana)] pointer-events-none"
-                  style={cellArea(overTarget)}
+                  style={cellBox(overTarget)}
                 />
               )}
               {placedTiles}
               {cursor && (
-                <div className="board-cursor" style={cellArea(cursor.cellId)} data-cursor="true">
+                <div
+                  ref={cursorRef}
+                  className="board-cursor"
+                  style={cellBox(cursor.cellId)}
+                  data-cursor="true"
+                >
                   <span>{cursor.down ? '↓' : '→'}</span>
                 </div>
               )}

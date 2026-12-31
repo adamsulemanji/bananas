@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DragStartEvent, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { getCellCoordinates, getCellIdFromCoordinates, GRID_SIZE } from '@/utils/gridUtils';
+import { cellAt, getCellCoordinates, getCellIdFromCoordinates, isValidCell } from '@/utils/gridUtils';
 import {
   applyDrop,
   applyTranspose,
@@ -32,7 +32,7 @@ const TOUCH_LIFT = 44; // a finger hides what's under it, so carry the tile abov
 
 // What's under a point on screen: a cell id, 'tile-palette', 'trash' or null.
 // Worked out from the board's position rather than by asking dnd-kit to track
-// 625 separate drop targets, which made every pointer move expensive.
+// hundreds of separate drop targets, which made every pointer move expensive.
 function targetAt(x: number, y: number): string | null {
   const contains = (rect: DOMRect) =>
     x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
@@ -44,13 +44,7 @@ function targetAt(x: number, y: number): string | null {
   const view = document.querySelector<HTMLElement>('[data-board-view]');
   const grid = view?.querySelector<HTMLElement>('[data-grid]');
   if (!view || !grid || !contains(view.getBoundingClientRect())) return null;
-  const rect = grid.getBoundingClientRect();
-  if (!contains(rect)) return null;
-  const cell = rect.width / GRID_SIZE;
-  return getCellIdFromCoordinates(
-    Math.min(GRID_SIZE - 1, Math.floor((y - rect.top) / cell)),
-    Math.min(GRID_SIZE - 1, Math.floor((x - rect.left) / cell))
-  );
+  return contains(grid.getBoundingClientRect()) ? cellAt(grid, x, y) : null;
 }
 
 // With the tile carried above a finger, aim with the tile. The hand and pouch
@@ -63,9 +57,8 @@ function dropTargetAt({ x, y }: { x: number; y: number }, lift: number): string 
 
 function step({ cellId, down }: Cursor, distance: number): Cursor | null {
   const [row, col] = getCellCoordinates(cellId);
-  const next = [row + (down ? distance : 0), col + (down ? 0 : distance)];
-  if (next.some((n) => n < 0 || n >= GRID_SIZE)) return null;
-  return { cellId: getCellIdFromCoordinates(next[0], next[1]), down };
+  const next = [row + (down ? distance : 0), col + (down ? 0 : distance)] as const;
+  return isValidCell(...next) ? { cellId: getCellIdFromCoordinates(...next), down } : null;
 }
 
 const ARROWS: Record<string, { down: boolean; distance: number }> = {

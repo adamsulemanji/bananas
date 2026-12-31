@@ -2,7 +2,7 @@
 
 import { RefObject, useEffect, useState } from 'react';
 import { BoardTile } from '@/utils/gameUtils';
-import { getCellCoordinates, GRID_SIZE } from '@/utils/gridUtils';
+import { Area, cellSizeOf, getCellCoordinates } from '@/utils/gridUtils';
 
 interface Point {
   x: number;
@@ -11,6 +11,7 @@ interface Point {
 
 interface UseMarqueeSelectionProps {
   gridRef: RefObject<HTMLDivElement | null>;
+  area: Area;
   tiles: BoardTile[];
   onSelect: (selectedIds: string[]) => void;
 }
@@ -19,7 +20,7 @@ const MIN_DRAG = 5; // anything smaller is a click
 
 // Drag across empty board space to select tiles. Mouse only: on a touch screen
 // the same gesture scrolls the page.
-export function useMarqueeSelection({ gridRef, tiles, onSelect }: UseMarqueeSelectionProps) {
+export function useMarqueeSelection({ gridRef, area, tiles, onSelect }: UseMarqueeSelectionProps) {
   const [drag, setDrag] = useState<{ start: Point; end: Point } | null>(null);
   const isSelecting = drag !== null;
 
@@ -45,14 +46,14 @@ export function useMarqueeSelection({ gridRef, tiles, onSelect }: UseMarqueeSele
     };
     const handleUp = () => {
       if (marquee && gridRef.current) {
-        const cell = gridRef.current.getBoundingClientRect().width / GRID_SIZE;
+        const cell = cellSizeOf(gridRef.current);
         const within = (value: number, start: number, size: number) =>
           value >= start && value <= start + size;
         const selected = tiles.filter((tile) => {
           const [row, col] = getCellCoordinates(tile.position);
           return (
-            within((col + 0.5) * cell, marquee.left, marquee.width) &&
-            within((row + 0.5) * cell, marquee.top, marquee.height)
+            within((col - area.left + 0.5) * cell, marquee.left, marquee.width) &&
+            within((row - area.top + 0.5) * cell, marquee.top, marquee.height)
           );
         });
         onSelect(selected.map((tile) => tile.id));

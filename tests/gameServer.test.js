@@ -261,10 +261,22 @@ describe('board rules', () => {
     for (const bad of ['QQ', 'CATZ', 'ZZZZZZ', 'A']) expect(isWord(bad)).toBe(false);
   });
 
-  it('accepts a crossword, and does not join words across the grid edge', () => {
+  it('accepts a crossword, and does not join words from one row to the next', () => {
     expect(rules.isBoardComplete([...word('CAT', 0, 1), ...word('OW', 25, 25)], isWord)).toBe(true);
     expect(rules.isBoardComplete([...word('CAT', 0, 1), ...word('XQ', 25, 25)], isWord)).toBe(false);
     expect(rules.isBoardComplete(word('CAT', 23, 1), isWord)).toBe(false);
+  });
+
+  it('keeps tiles placed beyond the opening square, within reason', () => {
+    const place = (position) =>
+      rules.sanitizeBoard([{ id: 'a', letter: 'A' }], [{ id: 'a', position }])[0]?.position;
+    for (const good of ['cell-0', 'cell-624', 'cell-0,25', 'cell--1,3', 'cell--50,74']) {
+      expect(place(good)).toBe(good);
+    }
+    expect(place('cell-0,1')).toBe('cell-1'); // one name per cell
+    for (const bad of ['cell-625', 'cell-75,0', 'cell-0,-51', 'cell-1,', 'cell-', 'cell-1,2,3']) {
+      expect(place(bad)).toBeUndefined();
+    }
   });
 });
 

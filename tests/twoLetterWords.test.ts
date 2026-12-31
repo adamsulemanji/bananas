@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import rules from '../server/rules.js';
 import { areAllTilesConnected, extractWordsFromBoard, isBoxed } from '@/utils/wordExtraction';
+import { getCellIdFromCoordinates } from '@/utils/gridUtils';
 
 const anyWord = () => true;
-// Draw a board with spaces for gaps, anywhere on the 25x25 grid.
+// Draw a board with spaces for gaps, anywhere on the table.
 const board = (rows: string[], top = 0, left = 0) =>
   rows.flatMap((line, row) =>
     [...line].flatMap((content, col) =>
       content === ' '
         ? []
-        : [{ id: `${row}-${col}`, content, position: `cell-${(top + row) * 25 + left + col}` }]
+        : [{ id: `${row}-${col}`, content, position: getCellIdFromCoordinates(top + row, left + col) }]
     )
   );
 const server = (tiles: ReturnType<typeof board>) => rules.isBoardComplete(tiles, anyWord);
@@ -28,9 +29,10 @@ describe('two-letter words', () => {
     ['L shape', ['AT', 'T '], false],
     ['longer words need no box', ['CAT'], true],
   ])('%s', (_name, rows, allowed) => {
-    // every corner of the grid, where neighbours could wrap to another row
-    for (const top of [0, 25 - rows.length]) {
-      for (const left of [0, 25 - rows[0].length]) {
+    // The corners of the whole board, where neighbours could wrap to another row,
+    // and both sides of the opening square, where cells change how they're named
+    for (const top of [-50, -1, 0, 24, 75 - rows.length]) {
+      for (const left of [-50, -1, 0, 24, 75 - rows[0].length]) {
         expect(server(board(rows, top, left))).toBe(allowed);
         expect(client(board(rows, top, left))).toBe(allowed);
       }
@@ -43,7 +45,7 @@ describe('two-letter words', () => {
       const rows = Array.from({ length: 4 }, () =>
         Array.from({ length: 4 }, () => (Math.random() < 0.7 ? 'A' : ' ')).join('')
       );
-      const tiles = board(rows, i % 2 ? 21 : 0, i % 3 ? 21 : 0);
+      const tiles = board(rows, i % 2 ? 23 : -2, i % 3 ? 23 : -2);
       if (tiles.length < 2) continue;
       expect(server(tiles), rows.join('/')).toBe(client(tiles));
       allowed += Number(server(tiles));

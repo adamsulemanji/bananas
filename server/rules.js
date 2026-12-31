@@ -3,7 +3,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const GRID_SIZE = 25; // keep in sync with src/utils/config.ts
+// Boards open 25x25 and grow. Keep in sync with src/utils/config.ts.
+const OPENING_SIZE = 25;
+const MIN_CELL = -50;
+const MAX_CELL = 74;
+const GRID_SIZE = MAX_CELL - MIN_CELL + 1;
 const DUMP_DRAW = 3;
 
 const LETTER_COUNTS = {
@@ -31,10 +35,25 @@ function startingTiles(playerCount) {
   return 11;
 }
 
+// Where a cell is on the whole board, or -1. Cells in the opening square are
+// numbered, 'cell-0' to 'cell-624', and ones beyond it are 'cell-row,col'.
 function cellIndex(position) {
-  const match = /^cell-(\d{1,3})$/.exec(position);
-  const index = match ? Number(match[1]) : -1;
-  return index < GRID_SIZE * GRID_SIZE ? index : -1;
+  const match = /^cell-(?:(\d{1,3})|(-?\d{1,2}),(-?\d{1,2}))$/.exec(position);
+  if (!match) return -1;
+  const number = Number(match[1]);
+  if (number >= OPENING_SIZE * OPENING_SIZE) return -1;
+  const [row, col] = match[1]
+    ? [Math.floor(number / OPENING_SIZE), number % OPENING_SIZE]
+    : [Number(match[2]), Number(match[3])];
+  if ([row, col].some((n) => n < MIN_CELL || n > MAX_CELL)) return -1;
+  return (row - MIN_CELL) * GRID_SIZE + (col - MIN_CELL);
+}
+
+function cellId(index) {
+  const row = Math.floor(index / GRID_SIZE) + MIN_CELL;
+  const col = (index % GRID_SIZE) + MIN_CELL;
+  const isInside = [row, col].every((n) => n >= 0 && n < OPENING_SIZE);
+  return isInside ? `cell-${row * OPENING_SIZE + col}` : `cell-${row},${col}`;
 }
 
 // Keep only tiles the player really owns, one per cell, using the server's own
@@ -50,7 +69,7 @@ function sanitizeBoard(ownedTiles, boardTiles) {
     if (!letter || index < 0 || usedCells.has(index)) continue;
     letters.delete(tile.id);
     usedCells.add(index);
-    board.push({ id: tile.id, content: letter, position: `cell-${index}` });
+    board.push({ id: tile.id, content: letter, position: cellId(index) });
   }
   return board;
 }

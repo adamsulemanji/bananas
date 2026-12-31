@@ -36,7 +36,8 @@ describe('applyDrop', () => {
   it('rejects a group move that hits another tile or leaves the grid', () => {
     const start = board(tile('A', 0, 23), tile('B', 0, 24), tile('X', 1, 24));
     expect(applyDrop(start, 'A', at(1, 23), ['A', 'B'])).toBe(start);
-    expect(applyDrop(start, 'A', at(0, 24), ['A', 'B'])).toBe(start); // no wrapping
+    const edge = board({ ...tile('A', 0, 0), position: 'cell-0,73' }, { ...tile('B', 0, 0), position: 'cell-0,74' });
+    expect(applyDrop(edge, 'A', 'cell-0,74', ['A', 'B'])).toBe(edge);
   });
 
   it('returns a whole selection to the hand with its ids intact', () => {
@@ -58,9 +59,9 @@ describe('applyTranspose', () => {
     }
   });
 
-  it('stays on the grid at the bottom edge', () => {
+  it('can turn past the bottom of the opening square', () => {
     const next = applyTranspose(board(tile('A', 24, 0), tile('B', 24, 1)), ['A', 'B']);
-    expect(where(next)).toEqual({ A: at(23, 0), B: at(24, 0) });
+    expect(where(next)).toEqual({ A: 'cell-600', B: 'cell-25,0' });
   });
 
   it('does nothing when another tile is in the way', () => {

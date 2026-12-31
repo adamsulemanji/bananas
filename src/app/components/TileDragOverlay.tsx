@@ -3,7 +3,7 @@
 import { DragOverlay } from '@dnd-kit/core';
 import GridTile from './GridTile';
 import { Placement } from '@/utils/placement';
-import { getCellCoordinates, GRID_SIZE } from '@/utils/gridUtils';
+import { cellSizeOf, getCellCoordinates } from '@/utils/gridUtils';
 
 interface TileDragOverlayProps extends Placement {
   selectedIds: string[];
@@ -11,8 +11,10 @@ interface TileDragOverlayProps extends Placement {
   lift: number; // how far above the pointer to carry the tile
 }
 
-const cellSize = () =>
-  (document.querySelector('[data-grid]')?.getBoundingClientRect().width ?? 0) / GRID_SIZE;
+const cellSize = () => {
+  const grid = document.querySelector<HTMLElement>('[data-grid]');
+  return grid ? cellSizeOf(grid) : 0;
+};
 
 // The overlay box already sits exactly over the tile being dragged, so the rest
 // of a selection only needs whole-cell offsets from it.

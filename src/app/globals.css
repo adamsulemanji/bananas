@@ -216,11 +216,14 @@ button {
 .tile-letter { font-size: 58cqw; }
 
 /* ─── Board ─── */
+.table-board { overflow-anchor: none; } /* useBoardZoom keeps your place instead */
+
 .board-grid {
   background-image:
     linear-gradient(var(--mat-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
-  background-size: calc(100% / 25) calc(100% / 25);
+  /* --rows and --cols come from GameBoard */
+  background-size: calc(100% / var(--cols)) calc(100% / var(--rows));
 }
 
 .board-selection {
