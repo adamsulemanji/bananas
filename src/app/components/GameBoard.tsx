@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import GridTile from './GridTile';
 import { useBoardZoom } from '@/hooks/useBoardZoom';
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection';
@@ -19,7 +19,11 @@ interface GameBoardProps {
   onSelect: (ids: string[]) => void;
   onTapTile: (id: string) => void;
   onTapCell: (cellId: string) => void;
+  onHoldTile: (id: string) => void;
+  onFlip: () => void;
 }
+
+const HOLD_MS = 400;
 
 // Everything is placed in percentages, so it keeps its place at any zoom.
 const percent = (cells: number) => `${(cells / GRID_SIZE) * 100}%`;
@@ -42,11 +46,64 @@ export default function GameBoard({
   onSelect,
   onTapTile,
   onTapCell,
+  onHoldTile,
+  onFlip,
 }: GameBoardProps) {
   const viewRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const { zoom, zoomBy, canZoomIn, canZoomOut } = useBoardZoom(viewRef);
   const { marquee, startMarquee } = useMarqueeSelection({ gridRef, tiles, onSelect });
+
+  // Where the board scrolls inside its frame (phones), open on the words, or on
+  // the middle so there's room to build in every direction.
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    const view = viewRef.current;
+    const grid = gridRef.current;
+    if (opened.current || !view || !grid) return;
+    if (grid.offsetWidth <= view.clientWidth || zoom === 1) return;
+    opened.current = true;
+    const coords = tiles.map((tile) => getCellCoordinates(tile.position));
+    const middle = (values: number[]) =>
+      values.length ? (Math.min(...values) + Math.max(...values) + 1) / 2 : GRID_SIZE / 2;
+    const cell = grid.offsetWidth / GRID_SIZE;
+    view.scrollTo(
+      middle(coords.map(([, col]) => col)) * cell - view.clientWidth / 2,
+      middle(coords.map(([row]) => row)) * cell - view.clientHeight / 2
+    );
+  }, [zoom, tiles]);
+
+  // Pressing and holding a tile picks up its whole word. The tap that comes
+  // when the finger lifts is swallowed, or it would let go again.
+  const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; held: boolean }>(
+    { x: 0, y: 0, held: false }
+  );
+  const holdHandlers = {
+    onPointerDownCapture: (event: React.PointerEvent) => {
+      clearTimeout(hold.current.timer);
+      hold.current = { x: event.clientX, y: event.clientY, held: false };
+      const tile = (event.target as HTMLElement).closest<HTMLElement>('[data-tile-id]');
+      if (event.pointerType !== 'touch' || !tile) return;
+      hold.current.timer = setTimeout(() => {
+        hold.current.held = true;
+        navigator.vibrate?.(15);
+        onHoldTile(tile.dataset.tileId!);
+      }, HOLD_MS);
+    },
+    onPointerMoveCapture: (event: React.PointerEvent) => {
+      const { x, y, timer } = hold.current;
+      if (Math.hypot(event.clientX - x, event.clientY - y) >= 5) clearTimeout(timer);
+    },
+    onPointerUpCapture: () => clearTimeout(hold.current.timer),
+    onPointerCancelCapture: () => clearTimeout(hold.current.timer),
+    onClickCapture: (event: React.MouseEvent) => {
+      if (hold.current.held) event.stopPropagation();
+      hold.current.held = false;
+    },
+    onContextMenu: (event: React.MouseEvent) => {
+      if (hold.current.timer) event.preventDefault();
+    },
+  };
 
   // Kept apart from the highlights, so a drag doesn't redraw the tiles.
   const placedTiles = useMemo(() => {
@@ -55,6 +112,7 @@ export default function GameBoard({
       <div
         key={tile.id}
         data-cell={tile.position}
+        data-tile-id={tile.id}
         className="absolute p-px"
         style={cellArea(tile.position)}
       >
@@ -96,9 +154,15 @@ export default function GameBoard({
     Math.hypot(event.clientX - pressedAt.current.x, event.clientY - pressedAt.current.y) < 8;
 
   return (
-    <div className="relative">
+    <div className="table-board relative">
       <div className="mat w-full overflow-hidden">
-        <div ref={viewRef} className="overflow-x-auto" style={{ touchAction: 'pan-x pan-y' }}>
+        <div
+          ref={viewRef}
+          data-board-view="true"
+          className="board-view overflow-x-auto"
+          style={{ touchAction: 'pan-x pan-y' }}
+          {...holdHandlers}
+        >
           <div style={{ width: `${zoom * 100}%` }}>
             <div
               ref={gridRef}
@@ -134,7 +198,12 @@ export default function GameBoard({
           </div>
         </div>
       </div>
-      <div className="sticky bottom-3 flex justify-end gap-2 mt-3 pointer-events-none">
+      <div className="sticky phone:absolute bottom-3 phone:left-3 flex justify-end gap-2 mt-3 pointer-events-none">
+        {selectedIds.length > 1 && (
+          <button onClick={onFlip} className="btn btn-go btn-small pointer-events-auto">
+            Flip
+          </button>
+        )}
         <button
           onClick={() => zoomBy(1 / 1.35)}
           disabled={!canZoomOut}

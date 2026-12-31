@@ -11,6 +11,7 @@ import {
   typeLetter,
 } from '@/utils/placement';
 import { BoardTile } from '@/utils/gameUtils';
+import { extractWordsFromBoard } from '@/utils/wordExtraction';
 import { playSound } from '@/utils/sounds';
 
 export interface Cursor {
@@ -26,8 +27,8 @@ interface UseTileTableParams extends Placement {
 }
 
 const MAX_UNDO = 100;
-const AUTO_SCROLL = { threshold: { x: 0.1, y: 0.04 } };
 const NO_COLLISIONS = () => [];
+const TOUCH_LIFT = 44; // a finger hides what's under it, so carry the tile above it
 
 // What's under a point on screen: a cell id, 'tile-palette', 'trash' or null.
 // Worked out from the board's position rather than by asking dnd-kit to track
@@ -40,8 +41,9 @@ function targetAt(x: number, y: number): string | null {
   for (const element of document.querySelectorAll<HTMLElement>('[data-drop]')) {
     if (contains(element.getBoundingClientRect())) return element.dataset.drop!;
   }
-  const grid = document.querySelector<HTMLElement>('[data-grid]');
-  if (!grid || !contains(grid.parentElement!.getBoundingClientRect())) return null;
+  const view = document.querySelector<HTMLElement>('[data-board-view]');
+  const grid = view?.querySelector<HTMLElement>('[data-grid]');
+  if (!view || !grid || !contains(view.getBoundingClientRect())) return null;
   const rect = grid.getBoundingClientRect();
   if (!contains(rect)) return null;
   const cell = rect.width / GRID_SIZE;
@@ -49,6 +51,14 @@ function targetAt(x: number, y: number): string | null {
     Math.min(GRID_SIZE - 1, Math.floor((y - rect.top) / cell)),
     Math.min(GRID_SIZE - 1, Math.floor((x - rect.left) / cell))
   );
+}
+
+// With the tile carried above a finger, aim with the tile. The hand and pouch
+// also count when the finger itself is on them.
+function dropTargetAt({ x, y }: { x: number; y: number }, lift: number): string | null {
+  const underPointer = targetAt(x, y);
+  if (lift === 0 || (underPointer && !underPointer.startsWith('cell-'))) return underPointer;
+  return targetAt(x, y - lift) ?? underPointer;
 }
 
 function step({ cellId, down }: Cursor, distance: number): Cursor | null {
@@ -83,6 +93,7 @@ export function useTileTable({
   const [message, setMessage] = useState<string | null>(null);
   const [history, setHistory] = useState<BoardTile[][]>([]);
   const pointer = useRef({ x: 0, y: 0 });
+  const [lift, setLift] = useState(0);
 
   // Tiles can leave the board while selected, so never expose stale ids.
   const selectedIds = useMemo(
@@ -168,9 +179,25 @@ export function useTileTable({
   // ── Tapping ──
 
   // Stable, so that tapping one tile doesn't redraw all the others.
-  const latest = useRef({ tiles, held });
-  latest.current = { tiles, held };
+  // With a square chosen, tapping letters in your hand spells a word from there.
+  const placeAtCursor = (id: string): boolean => {
+    if (!cursor || held || !playerHand.some((tile) => tile.id === id)) return false;
+    const taken = new Set(tiles.map((tile) => tile.position));
+    let target: Cursor | null = cursor;
+    while (target && taken.has(target.cellId)) target = step(target, 1);
+    if (!target) return false;
+    const { cellId } = target;
+    move((placement) => applyDrop(placement, id, cellId, []));
+    let next = step(target, 1);
+    while (next && taken.has(next.cellId)) next = step(next, 1);
+    setCursor(next);
+    return true;
+  };
+
+  const latest = useRef({ tiles, held, placeAtCursor });
+  latest.current = { tiles, held, placeAtCursor };
   const tapTile = useCallback((id: string) => {
+    if (latest.current.placeAtCursor(id)) return;
     const onBoard = latest.current.tiles.find((tile) => tile.id === id);
     setSelection([]);
     setHeldId(latest.current.held === id ? null : id);
@@ -195,6 +222,19 @@ export function useTileTable({
     }
   };
 
+  // Select the longest word running through a tile.
+  const holdTile = (id: string) => {
+    const words = extractWordsFromBoard(tiles)
+      .map((word) => word.tiles.map((tile) => tile.tileId))
+      .filter((ids) => ids.includes(id))
+      .sort((a, b) => b.length - a.length);
+    setHeldId(null);
+    setCursor(null);
+    setSelection(words[0] ?? [id]);
+  };
+
+  const flip = () => move((placement) => applyTranspose(placement, selectedIds));
+
   // ── Typing ──
 
   const handleKey = (event: KeyboardEvent) => {
@@ -207,7 +247,7 @@ export function useTileTable({
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape') return clear();
     if (event.key.toLowerCase() === 't' && selectedIds.length > 1) {
-      move((placement) => applyTranspose(placement, selectedIds));
+      flip();
       return;
     }
     if (!cursor) return;
@@ -262,11 +302,18 @@ export function useTileTable({
     if (!activeId) return;
     const track = (event: PointerEvent) => {
       pointer.current = { x: event.clientX, y: event.clientY };
-      setOverTarget(targetAt(event.clientX, event.clientY)); // only redraws on change
+      setOverTarget(dropTargetAt(pointer.current, lift)); // only redraws on change
     };
     window.addEventListener('pointermove', track);
     return () => window.removeEventListener('pointermove', track);
-  }, [activeId]);
+  }, [activeId, lift]);
+
+  // Don't let the board run off while a tile is on its way to the hand or pouch.
+  const isOverBoard = overTarget?.startsWith('cell-') ?? false;
+  const autoScroll = useMemo(
+    () => ({ threshold: { x: 0.1, y: 0.04 }, canScroll: () => isOverBoard }),
+    [isOverBoard]
+  );
 
   const endDrag = () => {
     setActiveId(null);
@@ -287,10 +334,11 @@ export function useTileTable({
     dndProps: {
       sensors,
       collisionDetection: NO_COLLISIONS,
-      autoScroll: AUTO_SCROLL,
+      autoScroll,
       onDragStart: ({ active, activatorEvent }: DragStartEvent) => {
         const id = String(active.id);
-        const { clientX, clientY } = activatorEvent as PointerEvent;
+        const { clientX, clientY, pointerType } = activatorEvent as PointerEvent;
+        setLift(pointerType === 'touch' ? TOUCH_LIFT : 0);
         pointer.current = { x: clientX, y: clientY };
         setActiveId(id);
         setHeldId(null);
@@ -300,7 +348,7 @@ export function useTileTable({
       onDragEnd: () => {
         const id = activeId;
         endDrag();
-        if (id) dropOn(id, targetAt(pointer.current.x, pointer.current.y), selectedIds);
+        if (id) dropOn(id, dropTargetAt(pointer.current, lift), selectedIds);
       },
       onDragCancel: endDrag,
     },
@@ -326,7 +374,9 @@ export function useTileTable({
       onSelect: select,
       onTapTile: tapTile,
       onTapCell: tapTarget,
+      onHoldTile: holdTile,
+      onFlip: flip,
     },
-    overlayProps: { tiles, playerHand, selectedIds, activeId },
+    overlayProps: { tiles, playerHand, selectedIds, activeId, lift },
   };
 }

@@ -4,7 +4,7 @@ import { RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const MIN_ZOOM = 1; // the whole board fits
 const MAX_ZOOM = 4;
-const COMFORTABLE_WIDTH = 700;
+const COMFORTABLE_WIDTH = 850; // squares about as wide as a fingertip
 
 const clamp = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
@@ -29,7 +29,7 @@ export function useBoardZoom(viewRef: RefObject<HTMLDivElement | null>) {
   // On a phone, start zoomed in enough to read the tiles.
   useLayoutEffect(() => {
     const width = viewRef.current?.clientWidth;
-    if (width) {
+    if (width && width < COMFORTABLE_WIDTH / 1.3) {
       zoomRef.current = clamp(COMFORTABLE_WIDTH / width);
       setZoom(zoomRef.current);
     }
@@ -41,7 +41,13 @@ export function useBoardZoom(viewRef: RefObject<HTMLDivElement | null>) {
     if (!view || !board || !anchor.current) return;
     const { fx, fy, x, y } = anchor.current;
     view.scrollLeft += board.left + fx * board.width - x;
-    window.scrollBy(0, board.top + fy * board.height - y);
+    // Either the frame scrolls up and down (phones) or the whole page does.
+    const before = view.scrollTop;
+    const distance = board.top + fy * board.height - y;
+    view.scrollTop += distance;
+    if (view.scrollHeight <= view.clientHeight + 1) {
+      window.scrollBy(0, distance - (view.scrollTop - before));
+    }
     anchor.current = null;
   }, [zoom, viewRef]);
 
@@ -56,6 +62,9 @@ export function useBoardZoom(viewRef: RefObject<HTMLDivElement | null>) {
     });
     const start = (event: TouchEvent) => {
       if (event.touches.length === 2) {
+        event.preventDefault(); // or the browser scrolls with both fingers as well
+        // A finger that landed on a tile was about to drag it; call that off.
+        document.dispatchEvent(new PointerEvent('pointercancel'));
         pinch = { distance: measure(event).distance, zoom: zoomRef.current };
       }
     };
@@ -68,7 +77,7 @@ export function useBoardZoom(viewRef: RefObject<HTMLDivElement | null>) {
     const end = (event: TouchEvent) => {
       if (event.touches.length < 2) pinch = null;
     };
-    view.addEventListener('touchstart', start, { passive: true });
+    view.addEventListener('touchstart', start, { passive: false });
     view.addEventListener('touchmove', move, { passive: false });
     view.addEventListener('touchend', end);
     view.addEventListener('touchcancel', end);
@@ -82,7 +91,10 @@ export function useBoardZoom(viewRef: RefObject<HTMLDivElement | null>) {
 
   const zoomBy = (factor: number) => {
     const view = viewRef.current?.getBoundingClientRect();
-    if (view) zoomTo(zoomRef.current * factor, view.left + view.width / 2, window.innerHeight / 2);
+    if (!view) return;
+    const top = Math.max(view.top, 0);
+    const bottom = Math.min(view.bottom, window.innerHeight);
+    zoomTo(zoomRef.current * factor, view.left + view.width / 2, (top + bottom) / 2);
   };
 
   return { zoom, zoomBy, canZoomIn: zoom < MAX_ZOOM, canZoomOut: zoom > MIN_ZOOM };

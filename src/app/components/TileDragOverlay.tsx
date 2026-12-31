@@ -8,6 +8,7 @@ import { getCellCoordinates, GRID_SIZE } from '@/utils/gridUtils';
 interface TileDragOverlayProps extends Placement {
   selectedIds: string[];
   activeId: string | null;
+  lift: number; // how far above the pointer to carry the tile
 }
 
 const cellSize = () =>
@@ -20,6 +21,7 @@ export default function TileDragOverlay({
   playerHand,
   selectedIds,
   activeId,
+  lift,
 }: TileDragOverlayProps) {
   const active = tiles.find((tile) => tile.id === activeId);
   const letter = active?.content ?? playerHand.find((tile) => tile.id === activeId)?.letter;
@@ -33,7 +35,7 @@ export default function TileDragOverlay({
     const size = group.length > 0 ? cellSize() : 0;
 
     content = (
-      <div className="relative w-full h-full" data-drag-overlay="true">
+      <div className="relative w-full h-full" style={{ top: -lift }} data-drag-overlay="true">
         <GridTile id={activeId} content={letter} isSelected />
         {group.map((tile) => {
           const [row, col] = getCellCoordinates(tile.position);
