@@ -1,4 +1,5 @@
 // Game session management utilities
+import type { SoloGame } from './soloGame';
 
 // Generate a UUID v4
 export function generateGameId(): string {
@@ -25,11 +26,12 @@ export interface GameSession {
   pin: string;
   createdAt: Date;
   lastSaved: Date;
-  gameState: any; // Will be properly typed when we implement save/load
+  gameState: string; // see serializeGameState
   isCompleted?: boolean;
   finalScore?: number;
   completionTime?: number; // Time in seconds
   elapsedSeconds?: number; // Play time so far, across visits
+  daily?: string; // Set on daily puzzles, which aren't listed with ordinary games
 }
 
 // Mock storage for game sessions (will be replaced with server API)
@@ -39,9 +41,9 @@ const GAME_STATE_VERSION = '1.0';
 // Interface for the complete game state
 export interface SerializedGameState {
   version: string;
-  tiles: any[];
-  playerHand: any[];
-  letterBag: any[];
+  tiles: SoloGame['tiles'];
+  playerHand: SoloGame['playerHand'];
+  letterBag: SoloGame['letterBag'];
   tileCounter: number;
   timestamp: string;
 }
@@ -59,13 +61,9 @@ export function saveGameSession(session: GameSession): void {
         session.createdAt instanceof Date ? session.createdAt.toISOString() : session.createdAt,
       lastSaved:
         session.lastSaved instanceof Date ? session.lastSaved.toISOString() : session.lastSaved,
-      gameState:
-        typeof session.gameState === 'string'
-          ? session.gameState
-          : serializeGameState(session.gameState),
     };
 
-    sessions[session.gameId] = serializedSession as any;
+    sessions[session.gameId] = serializedSession as unknown as GameSession;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
   } catch (error) {
     console.error('Error saving game session:', error);
@@ -121,6 +119,7 @@ export function getRecentSessions(limit: number = 5): GameSession[] {
   try {
     const sessions = getStoredSessions();
     return Object.values(sessions)
+      .filter((session) => !session.daily)
       .map((session) => ({
         ...session,
         createdAt: new Date(session.createdAt),
@@ -176,7 +175,7 @@ export function clearAllSessions(): void {
 }
 
 // Game state serialization
-export function serializeGameState(gameState: any): string {
+export function serializeGameState(gameState: SoloGame): string {
   try {
     if (!gameState) {
       throw new Error('Game state is undefined');
@@ -198,7 +197,7 @@ export function serializeGameState(gameState: any): string {
   }
 }
 
-export function deserializeGameState(data: string): any {
+export function deserializeGameState(data: string): SoloGame {
   try {
     if (!data) {
       throw new Error('No data to deserialize');
@@ -254,6 +253,7 @@ export function exportGameState(gameId: string): void {
 export function importGameState(jsonData: string): GameSession {
   try {
     const imported = JSON.parse(jsonData);
+    deserializeGameState(imported.gameState); // throws if it isn't a saved game
 
     // Generate new IDs for imported game
     const newGameId = generateGameId();
